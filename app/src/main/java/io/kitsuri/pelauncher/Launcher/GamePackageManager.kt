@@ -124,6 +124,7 @@ class GamePackageManager private constructor(private val context: Context) {
         // Order matters: dependencies first, the game last.
         private val LOAD_ORDER = listOf(
             "libc++_shared.so",
+            "libpairipcore.so",
             "libfmod.so",
             "libMediaDecoders_Android.so",
             "libconscrypt_jni.so",
