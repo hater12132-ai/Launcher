@@ -3,6 +3,7 @@
 #include <android/log.h>
 #include <dlfcn.h>
 #include <mutex>
+#include <string>
 
 #define LOG_TAG "NativeLoader"
 #define LOGD(...) __android_log_print(ANDROID_LOG_DEBUG, LOG_TAG, __VA_ARGS__)
@@ -10,6 +11,7 @@
 
 static std::mutex gMutex;
 static void* gHandle = nullptr;
+static std::string gMcPath;
 
 static void (*gOnCreate)(ANativeActivity*, void*, size_t) = nullptr;
 static void (*gOnFinish)(ANativeActivity*) = nullptr;
@@ -106,9 +108,13 @@ Java_io_kitsuri_pelauncher_Launcher_MinecraftActivity_nativeOnLauncherLoaded(
         return;
     }
 
+    gMcPath = path;
     LOGD("Minecraft native library loaded successfully");
 
     env->ReleaseStringUTFChars(libPath, path);
 }
+
+void* launcher_get_mc_handle() { return gHandle; }
+const char* launcher_get_mc_path() { return gMcPath.c_str(); }
 
 } // extern "C"

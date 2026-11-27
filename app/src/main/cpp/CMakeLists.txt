@@ -1,14 +1,17 @@
-
 cmake_minimum_required(VERSION 3.22.1)
 
 project("shin")
 
-add_subdirectory(unpaircore)
-add_subdirectory(external/libHttpClient/Build/libHttpClient.Android)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# The game's own libHttpClient / fmod / etc. are taken from the player's
+# installed Minecraft at runtime, so nothing else needs to be built here.
 add_library(shin SHARED
-NativeLoader.cpp)
+        NativeLoader.cpp
+        ModLoader.cpp
+        GotHook.cpp
+        MemScan.cpp)
 
-target_link_libraries(shin
-
-    android
-    log)
+target_include_directories(shin PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(shin android log dl)

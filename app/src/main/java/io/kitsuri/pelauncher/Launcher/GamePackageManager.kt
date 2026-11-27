@@ -1,289 +1,164 @@
 package io.kitsuri.pelauncher.Launcher
 
 import android.content.Context
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.content.res.AssetManager
-import android.os.Build
-import android.os.Environment
 import android.util.Log
+import androidx.core.content.pm.PackageInfoCompat
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.ZipFile
 
+class GameNotInstalledException :
+    IllegalStateException("Minecraft Bedrock isn't installed. Install it from Google Play first.")
+
+/** Lightweight description of the player's installed game. */
+data class GameInfo(val packageName: String, val versionName: String, val versionCode: Long)
+
 /**
- * Minecraft 1.26.60.4 package manager.
- * - Natives: preferred from this APK (jniLibs/arm64-v8a)
- * - Assets: /storage/emulated/0/Idek/Minecraft.apks/ (base.apk + split_install_pack.apk)
+ * Wraps the Minecraft the player already has installed: its native libraries
+ * are extracted from the installed APK(s) and its assets are mounted, nothing
+ * from the game is bundled in this launcher.
  */
 class GamePackageManager private constructor(private val context: Context) {
 
-    private val packageContext: Context
+    val info: GameInfo = detect(context) ?: throw GameNotInstalledException()
+    val versionName: String get() = info.versionName
+
+    val nativeLibDir: String
     private val assetManager: AssetManager
-    private val nativeLibDir: String
-    val isBundledMode: Boolean
-    val assetsSource: String
-
-    private val knownPackages = arrayOf(
-        "com.mojang.minecraftpe",
-        "com.mojang.minecraftpe.beta",
-        "com.mojang.minecraftpe.preview"
-    )
-
-    private val defaultApksFolder = "/storage/emulated/0/Idek/Minecraft.apks"
-
-    private val assetApkNames = arrayOf(
-        "base.apk",
-        "split_install_pack.apk",
-        "split_config.en.apk",
-        "split_config.xhdpi.apk",
-        "split_config.xxhdpi.apk",
-        "split_config.xxxhdpi.apk",
-        "split_config.ro.apk"
-    )
-
-    private val requiredLibs = arrayOf(
-        "libc++_shared.so",
-        "libfmod.so",
-        "libHttpClient.Android.so",
-        "libMediaDecoders_Android.so",
-        "libconscrypt_jni.so",
-        "libpairipcore.so",
-        "libmaesdk.so",
-        "libPlayFabMultiplayer.so",
-        "libminecraftpe.so"
-    )
-
-    private val systemLoadLibs = arrayOf(
-        "libpairipcore.so",
-        "libmaesdk.so",
-        "libPlayFabMultiplayer.so"
-    )
 
     init {
-        val bundledDir = File(context.applicationInfo.nativeLibraryDir)
-        val bundledMc = File(bundledDir, "libminecraftpe.so")
-        val hasBundled = bundledMc.exists() && bundledMc.length() > 1_000_000L
-
-        if (hasBundled) {
-            Log.i(TAG, "Bundled natives: 1.26.60.4")
-            isBundledMode = true
-            packageContext = context.applicationContext
-            nativeLibDir = bundledDir.absolutePath
-        } else {
-            Log.i(TAG, "No bundled libminecraftpe.so – trying installed package")
-            isBundledMode = false
-            val packageName = detectGamePackage()
-                ?: throw IllegalStateException(
-                    "No bundled libs and no installed Minecraft."
-                )
-            packageContext = context.createPackageContext(
-                packageName,
-                Context.CONTEXT_IGNORE_SECURITY or Context.CONTEXT_INCLUDE_CODE
-            )
-            nativeLibDir = resolveNativeLibDirFromInstalled()
-            extractLibrariesFromInstalled()
-        }
-
-        val (assets, source) = createAssetManagerWithSource()
-        assetManager = assets
-        assetsSource = source
-        Log.i(TAG, "nativeLibDir=$nativeLibDir bundled=$isBundledMode assets=$assetsSource")
+        val appInfo = context.packageManager.getApplicationInfo(info.packageName, 0)
+        val apks = mutableListOf<String>()
+        appInfo.sourceDir?.let { apks.add(it) }
+        appInfo.splitSourceDirs?.forEach { apks.add(it) }
+        nativeLibDir = extractNatives(apks).absolutePath
+        assetManager = buildAssetManager(apks)
+        Log.i(TAG, "Game ${info.packageName} ${info.versionName}, natives=$nativeLibDir")
     }
 
-    private fun detectGamePackage(): String? =
-        knownPackages.firstOrNull { isPackageInstalled(it) }
+    // ---- natives -----------------------------------------------------------
 
-    private fun isPackageInstalled(packageName: String): Boolean =
-        try {
-            context.packageManager.getPackageInfo(packageName, 0)
-            true
-        } catch (_: PackageManager.NameNotFoundException) {
-            false
-        }
+    private fun extractNatives(apks: List<String>): File {
+        val pkgInfo = context.packageManager.getPackageInfo(info.packageName, 0)
+        val dir = File(context.filesDir, "natives/${info.packageName}-${info.versionCode}-${pkgInfo.lastUpdateTime}")
+        val marker = File(dir, ".complete")
+        if (marker.exists() && File(dir, MC_LIB).exists()) return dir
 
-    private fun resolveNativeLibDirFromInstalled(): String {
-        val appInfo = packageContext.applicationInfo
-        return if (appInfo.splitPublicSourceDirs?.isNotEmpty() == true) {
-            val cacheLibDir = File(context.cacheDir, "lib/${getDeviceAbi()}")
-            cacheLibDir.mkdirs()
-            cacheLibDir.absolutePath
-        } else {
-            appInfo.nativeLibraryDir
-        }
-    }
+        // A new game version arrived: drop older extractions.
+        File(context.filesDir, "natives").listFiles()?.forEach { if (it != dir) it.deleteRecursively() }
+        dir.mkdirs()
 
-    private fun getDeviceAbi(): String =
-        Build.SUPPORTED_64_BIT_ABIS.firstOrNull {
-            it.contains("arm64") || it.contains("x86_64")
-        } ?: Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
-
-    private fun extractLibrariesFromInstalled() {
-        val appInfo = packageContext.applicationInfo
-        val sourceDirs = mutableListOf<String>()
-        appInfo.sourceDir?.let { sourceDirs.add(it) }
-        appInfo.splitSourceDirs?.forEach { sourceDirs.add(it) }
-        appInfo.splitPublicSourceDirs?.forEach { sourceDirs.add(it) }
-        val cacheLibDir = File(nativeLibDir)
-        cacheLibDir.mkdirs()
-        for (apkPath in sourceDirs) {
+        for (apk in apks) {
             try {
-                ZipFile(apkPath).use { zip ->
-                    val entries = zip.entries()
-                    while (entries.hasMoreElements()) {
-                        val entry = entries.nextElement()
+                ZipFile(apk).use { zip ->
+                    for (entry in java.util.Collections.list(zip.entries())) {
                         val name = entry.name
-                        if (!name.startsWith("lib/") || !name.endsWith(".so")) continue
-                        val parts = name.split("/")
-                        if (parts.size < 3) continue
-                        val abi = parts[1]
-                        val libName = parts.last()
-                        if (!abi.contains("arm64") && !abi.contains(getDeviceAbi())) continue
-                        val outFile = File(cacheLibDir, libName)
-                        if (outFile.exists() && outFile.length() == entry.size) continue
+                        if (!name.startsWith("lib/$ABI/") || !name.endsWith(".so")) continue
+                        val out = File(dir, name.substringAfterLast('/'))
                         zip.getInputStream(entry).use { input ->
-                            FileOutputStream(outFile).use { output -> input.copyTo(output) }
+                            FileOutputStream(out).use { input.copyTo(it) }
                         }
                     }
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Extract failed $apkPath: ${e.message}")
+                Log.w(TAG, "Extract failed for $apk: ${e.message}")
+            }
+        }
+
+        check(File(dir, MC_LIB).exists()) {
+            "Couldn't find $MC_LIB for $ABI in the installed game. This launcher only supports 64-bit ARM devices."
+        }
+        marker.createNewFile()
+        return dir
+    }
+
+    fun loadAllLibraries() {
+        for (name in LOAD_ORDER) {
+            val file = File(nativeLibDir, name)
+            try {
+                if (file.exists()) {
+                    System.load(file.absolutePath)
+                } else if (name == MC_LIB) {
+                    throw IllegalStateException("$MC_LIB missing")
+                } else {
+                    System.loadLibrary(name.removePrefix("lib").removeSuffix(".so"))
+                }
+                Log.d(TAG, "Loaded $name")
+            } catch (e: Throwable) {
+                if (name == MC_LIB) throw e
+                Log.w(TAG, "Skipping $name: ${e.message}")
             }
         }
     }
 
-    private fun createAssetManagerWithSource(): Pair<AssetManager, String> {
-        val assets = AssetManager::class.java.newInstance()
+    fun getMinecraftPePath(): String = File(nativeLibDir, MC_LIB).absolutePath
+
+    // ---- assets ------------------------------------------------------------
+
+    private fun buildAssetManager(apks: List<String>): AssetManager {
+        val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
         val addAssetPath = AssetManager::class.java
             .getDeclaredMethod("addAssetPath", String::class.java)
             .also { it.isAccessible = true }
 
-        val added = mutableListOf<String>()
-        val folder = resolveApksFolder()
-        if (folder != null) {
-            for (name in assetApkNames) {
-                val f = File(folder, name)
-                if (f.exists() && f.canRead() && f.length() > 0) {
-                    try {
-                        addAssetPath.invoke(assets, f.absolutePath)
-                        added.add(f.name)
-                        Log.i(TAG, "Added asset path: ${f.absolutePath}")
-                    } catch (e: Exception) {
-                        Log.w(TAG, "addAssetPath failed for ${f.name}: ${e.message}")
-                    }
-                }
+        (apks + context.packageResourcePath).forEach { path ->
+            try {
+                addAssetPath.invoke(assets, path)
+            } catch (e: Exception) {
+                Log.w(TAG, "addAssetPath failed for $path: ${e.message}")
             }
         }
-
-        if (added.isEmpty()) {
-            val pkg = detectGamePackage()
-            if (pkg != null) {
-                try {
-                    val ctx = context.createPackageContext(
-                        pkg,
-                        Context.CONTEXT_IGNORE_SECURITY or Context.CONTEXT_INCLUDE_CODE
-                    )
-                    val base = ctx.packageResourcePath
-                    addAssetPath.invoke(assets, base)
-                    added.add("installed:$pkg")
-                    val split = base.replace("base.apk", "split_install_pack.apk")
-                    if (File(split).exists()) {
-                        addAssetPath.invoke(assets, split)
-                        added.add("installed:split_install_pack")
-                    }
-                    ctx.applicationInfo.splitSourceDirs?.forEach { path ->
-                        addAssetPath.invoke(assets, path)
-                        added.add("installed:${File(path).name}")
-                    }
-                } catch (e: Exception) {
-                    Log.w(TAG, "Installed package assets failed: ${e.message}")
-                }
-            }
-        }
-
-        try {
-            addAssetPath.invoke(assets, context.packageResourcePath)
-        } catch (e: Exception) {
-            Log.w(TAG, "Launcher assets failed: ${e.message}")
-        }
-
-        val source = when {
-            added.any { it == "base.apk" || it == "split_install_pack.apk" } ->
-                "folder:$folder (${added.joinToString()})"
-            added.any { it.startsWith("installed:") } -> added.joinToString()
-            else -> "NONE – put base.apk + split_install_pack.apk in $defaultApksFolder"
-        }
-        return assets to source
+        return assets
     }
-
-    private fun resolveApksFolder(): File? {
-        val candidates = listOf(
-            File(defaultApksFolder),
-            File("/storage/emulated/0/Idek/Minecraft.apks"),
-            File("/sdcard/Idek/Minecraft.apks"),
-            File(Environment.getExternalStorageDirectory(), "Idek/Minecraft.apks"),
-            File(context.getExternalFilesDir(null), "Minecraft.apks")
-        )
-        for (dir in candidates) {
-            if (dir.isDirectory) {
-                val base = File(dir, "base.apk")
-                val pack = File(dir, "split_install_pack.apk")
-                if (base.exists() || pack.exists()) {
-                    Log.i(TAG, "Using APKs folder: ${dir.absolutePath}")
-                    return dir
-                }
-            }
-        }
-        Log.w(TAG, "No Minecraft.apks folder found")
-        return null
-    }
-
-    fun loadLibrary(name: String): Boolean {
-        val libFile = File(nativeLibDir, if (name.startsWith("lib")) name else "lib$name.so")
-        val cleanName = name.removePrefix("lib").removeSuffix(".so")
-        return try {
-            when {
-                libFile.exists() -> {
-                    System.load(libFile.absolutePath)
-                    Log.d(TAG, "Loaded $name from $nativeLibDir")
-                }
-                systemLoadLibs.contains(libFile.name) -> {
-                    System.loadLibrary(cleanName)
-                    Log.d(TAG, "Loaded $name as system library")
-                }
-                else -> {
-                    System.loadLibrary(cleanName)
-                    Log.d(TAG, "Loaded $name as system library (fallback)")
-                }
-            }
-            true
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to load $name: ${e.message}")
-            false
-        }
-    }
-
-    fun loadAllLibraries() {
-        requiredLibs.forEach { loadLibrary(it) }
-    }
-
-    fun getMinecraftPePath(): String =
-        File(nativeLibDir, "libminecraftpe.so").absolutePath
 
     fun getAssets(): AssetManager = assetManager
-    fun getPackageContext(): Context = packageContext
-    fun getVersionName(): String? =
-        if (isBundledMode) "1.26.60.4"
-        else try {
-            context.packageManager.getPackageInfo(packageContext.packageName, 0).versionName
-        } catch (_: Exception) { null }
 
     companion object {
         private const val TAG = "GamePackageManager"
+        private const val ABI = "arm64-v8a"
+        private const val MC_LIB = "libminecraftpe.so"
+
+        // Order matters: dependencies first, the game last.
+        private val LOAD_ORDER = listOf(
+            "libc++_shared.so",
+            "libfmod.so",
+            "libMediaDecoders_Android.so",
+            "libconscrypt_jni.so",
+            "libHttpClient.Android.so",
+            "libmaesdk.so",
+            "libPlayFabMultiplayer.so",
+            MC_LIB
+        )
+
+        private val KNOWN_PACKAGES = listOf(
+            "com.mojang.minecraftpe",
+            "com.mojang.minecraftpe.beta",
+            "com.mojang.minecraftpe.preview"
+        )
+
         @Volatile private var instance: GamePackageManager? = null
+
+        /** Cheap check, safe to call from the UI thread. Null if no Minecraft is installed. */
+        fun detect(context: Context): GameInfo? {
+            val pm = context.packageManager
+            for (pkg in KNOWN_PACKAGES) {
+                val pi: PackageInfo = try {
+                    pm.getPackageInfo(pkg, 0)
+                } catch (_: PackageManager.NameNotFoundException) {
+                    continue
+                }
+                return GameInfo(pkg, pi.versionName ?: "unknown", PackageInfoCompat.getLongVersionCode(pi))
+            }
+            return null
+        }
+
+        /** Heavy on first call after a game update (extracts natives): call off the main thread. */
         fun getInstance(context: Context): GamePackageManager =
             instance ?: synchronized(this) {
                 instance ?: GamePackageManager(context.applicationContext).also { instance = it }
             }
-        fun isInitialized() = instance != null
     }
 }

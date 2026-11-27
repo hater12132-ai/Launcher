@@ -3,21 +3,26 @@ package io.kitsuri.pelauncher.Launcher
 import android.content.res.AssetManager
 import android.os.Bundle
 import android.util.Log
+import android.view.MotionEvent
+import android.view.ViewGroup
 import android.widget.Toast
 import com.mojang.minecraftpe.MainActivity
+import io.kitsuri.pelauncher.hud.ClickTracker
+import io.kitsuri.pelauncher.hud.HudConfig
+import io.kitsuri.pelauncher.hud.HudOverlayView
+import io.kitsuri.pelauncher.mods.ModManager
 import org.conscrypt.Conscrypt
 import java.security.Security
 
 class MinecraftActivity : MainActivity() {
 
     private lateinit var gameManager: GamePackageManager
+    private val clicks = ClickTracker()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         try {
-            Log.d(TAG, "Initializing game manager...")
             gameManager = GamePackageManager.getInstance(applicationContext)
-            Log.i(TAG, "Mode: ${if (gameManager.isBundledMode) "BUNDLED 1.26.60.4" else "INSTALLED ${gameManager.getVersionName()}"}")
-            Log.i(TAG, "Assets: ${gameManager.assetsSource}")
+            Log.i(TAG, "Launching ${gameManager.info.packageName} ${gameManager.versionName}")
 
             try {
                 Security.insertProviderAt(Conscrypt.newProvider(), 1)
@@ -25,25 +30,46 @@ class MinecraftActivity : MainActivity() {
                 Log.w(TAG, "Conscrypt init failed: ${e.message}")
             }
 
-            Log.d(TAG, "Loading native libraries...")
             gameManager.loadAllLibraries()
+            System.loadLibrary("shin")
+            nativeOnLauncherLoaded(gameManager.getMinecraftPePath())
 
-            val modsEnabled = intent.getBooleanExtra("MODS_ENABLED", false)
-            if (!modsEnabled) {
-                Log.d(TAG, "Loading game core (shin)...")
-                System.loadLibrary("shin")
-                val libPath = gameManager.getMinecraftPePath()
-                Log.i(TAG, "Passing libminecraftpe.so to native: $libPath")
-                nativeOnLauncherLoaded(libPath)
+            // Real in-game frame counter for the FPS HUD.
+            val hooked = nativeInstallFrameCounter()
+            Log.i(TAG, "Frame counter hooked: $hooked")
+
+            // Native mods get to install their hooks before the game runs.
+            val mods = ModManager(this).enabledPaths()
+            if (mods.isNotEmpty()) {
+                Log.i(TAG, "Loaded ${nativeLoadMods(mods.toTypedArray(), gameManager.versionName)} of ${mods.size} mod(s)")
             }
-            Log.i(TAG, "Game initialized, calling super.onCreate()")
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             Log.e(TAG, "Failed to initialize game", e)
             Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()
             finish()
             return
         }
         super.onCreate(savedInstanceState)
+        attachHud()
+    }
+
+    private fun attachHud() {
+        val config = HudConfig(this)
+        if (!config.enabled) return
+        val overlay = HudOverlayView(this, config, clicks) { nativeGetFrameCount() }
+        addContentView(
+            overlay,
+            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+        if (ev != null && (ev.actionMasked == MotionEvent.ACTION_DOWN ||
+                    ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN)
+        ) {
+            clicks.record()
+        }
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun getAssets(): AssetManager {
@@ -51,6 +77,9 @@ class MinecraftActivity : MainActivity() {
     }
 
     private external fun nativeOnLauncherLoaded(libPath: String)
+    private external fun nativeInstallFrameCounter(): Boolean
+    private external fun nativeGetFrameCount(): Long
+    private external fun nativeLoadMods(paths: Array<String>, gameVersion: String): Int
 
     companion object {
         private const val TAG = "MinecraftActivity"

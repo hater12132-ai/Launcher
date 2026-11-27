@@ -34,7 +34,7 @@ app/google-services.json
 # google
 *google_services*
 /app/src/google-services.json
-/google-services.jsonapp/src/main/jniLibs/
+/google-services.json
 *.so
 app/src/main/jniLibs/
 *.so
