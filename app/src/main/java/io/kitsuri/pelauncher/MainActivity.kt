@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import io.kitsuri.pelauncher.Launcher.CrashLogger
 import io.kitsuri.pelauncher.Launcher.GamePackageManager
 import io.kitsuri.pelauncher.Launcher.MinecraftActivity
 import io.kitsuri.pelauncher.hud.HudConfig
@@ -138,6 +139,11 @@ class MainActivity : ComponentActivity() {
             onClick = { launchGame { busy = it } },
             modifier = Modifier.fillMaxWidth()
         ) { Text(if (busy) "Preparing…" else "Launch Minecraft") }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { CrashLogger.exportNow(applicationContext) },
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("Save debug log to Downloads") }
         Spacer(Modifier.height(12.dp))
         Text(
             "This launcher runs the copy of Minecraft already installed on your device. " +

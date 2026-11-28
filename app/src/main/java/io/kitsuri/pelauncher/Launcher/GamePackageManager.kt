@@ -78,6 +78,7 @@ class GamePackageManager private constructor(private val context: Context) {
     fun loadAllLibraries() {
         for (name in LOAD_ORDER) {
             val file = File(nativeLibDir, name)
+            CrashLogger.breadcrumb(context, "Loading $name")
             try {
                 if (file.exists()) {
                     System.load(file.absolutePath)
@@ -124,6 +125,7 @@ class GamePackageManager private constructor(private val context: Context) {
         // Order matters: dependencies first, the game last.
         private val LOAD_ORDER = listOf(
             "libc++_shared.so",
+            "libpairipcore.so",
             "libfmod.so",
             "libMediaDecoders_Android.so",
             "libconscrypt_jni.so",

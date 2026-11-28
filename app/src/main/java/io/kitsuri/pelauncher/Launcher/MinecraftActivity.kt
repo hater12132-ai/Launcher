@@ -20,8 +20,11 @@ class MinecraftActivity : MainActivity() {
     private val clicks = ClickTracker()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        CrashLogger.resetBreadcrumbs(this)
+        CrashLogger.breadcrumb(this, "MinecraftActivity.onCreate start")
         try {
             gameManager = GamePackageManager.getInstance(applicationContext)
+            CrashLogger.breadcrumb(this, "Game found: ${gameManager.info.packageName} ${gameManager.versionName}")
             Log.i(TAG, "Launching ${gameManager.info.packageName} ${gameManager.versionName}")
 
             try {
@@ -31,26 +34,34 @@ class MinecraftActivity : MainActivity() {
             }
 
             gameManager.loadAllLibraries()
+            CrashLogger.breadcrumb(this, "Game libraries loaded; loading shin")
             System.loadLibrary("shin")
+            CrashLogger.breadcrumb(this, "shin loaded; mapping libminecraftpe.so")
             nativeOnLauncherLoaded(gameManager.getMinecraftPePath())
+            CrashLogger.breadcrumb(this, "libminecraftpe.so mapped; installing frame counter")
 
             // Real in-game frame counter for the FPS HUD.
             val hooked = nativeInstallFrameCounter()
             Log.i(TAG, "Frame counter hooked: $hooked")
 
+            CrashLogger.breadcrumb(this, "Frame counter done; loading mods")
             // Native mods get to install their hooks before the game runs.
             val mods = ModManager(this).enabledPaths()
             if (mods.isNotEmpty()) {
                 Log.i(TAG, "Loaded ${nativeLoadMods(mods.toTypedArray(), gameManager.versionName)} of ${mods.size} mod(s)")
             }
         } catch (e: Throwable) {
+            CrashLogger.breadcrumb(this, "FAILED: ${e.javaClass.simpleName}: ${e.message}")
             Log.e(TAG, "Failed to initialize game", e)
             Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()
             finish()
             return
         }
+        CrashLogger.breadcrumb(this, "Init OK; calling super.onCreate (game starts)")
         super.onCreate(savedInstanceState)
+        CrashLogger.breadcrumb(this, "super.onCreate returned; attaching HUD")
         attachHud()
+        CrashLogger.breadcrumb(this, "onCreate finished")
     }
 
     private fun attachHud() {

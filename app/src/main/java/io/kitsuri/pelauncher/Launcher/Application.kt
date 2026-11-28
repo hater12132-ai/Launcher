@@ -10,6 +10,8 @@ class LauncherApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLogger.install(this)
+        CrashLogger.exportIfCrashed(this)
         context = applicationContext
         preferences = PreferenceManager.getDefaultSharedPreferences(this)
         DynamicColors.applyToActivitiesIfAvailable(this)
