@@ -76,10 +76,22 @@ class GamePackageManager private constructor(private val context: Context) {
     }
 
     fun loadAllLibraries() {
+        // Never load Google's extracted pairipcore — it aborts with
+        // "RegisterNatives received NULL jclass" outside com.mojang.minecraftpe.
+        // We ship a small stub in jniLibs/arm64-v8a/libpairipcore.so instead.
+        File(nativeLibDir, "libpairipcore.so").delete()
+
         for (name in LOAD_ORDER) {
-            val file = File(nativeLibDir, name)
             CrashLogger.breadcrumb(context, "Loading $name")
             try {
+                if (name == "libpairipcore.so") {
+                    // Always from this APK (stub), never from extracted game natives
+                    System.loadLibrary("pairipcore")
+                    Log.d(TAG, "Loaded $name (APK stub)")
+                    continue
+                }
+
+                val file = File(nativeLibDir, name)
                 if (file.exists()) {
                     System.load(file.absolutePath)
                 } else if (name == MC_LIB) {
