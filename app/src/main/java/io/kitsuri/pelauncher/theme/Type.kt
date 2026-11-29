@@ -2,6 +2,7 @@ package io.kitsuri.pelauncher.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.DeviceFontFamilyName
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -9,7 +10,7 @@ import androidx.compose.ui.unit.sp
 
 // Display type leans on Roboto's Black weight for a chunky, confident header;
 // everything else stays regular/medium. One family, two clearly distinct roles.
-private val Display = FontFamily(Font(familyName = "sans-serif-black", weight = FontWeight.Black))
+private val Display = FontFamily(Font(familyName = DeviceFontFamilyName("sans-serif-black"), weight = FontWeight.Black))
 private val Body = FontFamily.SansSerif
 
 val LauncherTypography = Typography().let { base ->
