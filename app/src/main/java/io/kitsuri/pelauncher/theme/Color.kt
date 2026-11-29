@@ -1,11 +1,18 @@
-package io.kitsuri.mayape.ui.theme
+package io.kitsuri.pelauncher.theme
 
 import androidx.compose.ui.graphics.Color
 
-val Purple80 = Color(0xFFD0BCFF)
-val PurpleGrey80 = Color(0xFFCCC2DC)
-val Pink80 = Color(0xFFEFB8C8)
+// Base palette. Ember carries every primary action and active state;
+// Arcane is reserved for secondary / informational accents.
+val Void = Color(0xFF121018)
+val Panel = Color(0xFF1B1722)
+val PanelRaised = Color(0xFF241F2E)
+val Hairline = Color(0xFF342E40)
 
-val Purple40 = Color(0xFF6650a4)
-val PurpleGrey40 = Color(0xFF625b71)
-val Pink40 = Color(0xFF7D5260)
+val Ember = Color(0xFFF2A541)
+val EmberDim = Color(0xFF8A5F23)
+val Arcane = Color(0xFF8C7AE6)
+val Danger = Color(0xFFE2574C)
+
+val TextPrimary = Color(0xFFF3EFE6)
+val TextMuted = Color(0xFF938C9E)

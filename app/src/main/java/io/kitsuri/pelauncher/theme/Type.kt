@@ -1,27 +1,33 @@
-package io.kitsuri.mayape.ui.theme
+package io.kitsuri.pelauncher.theme
 
 import androidx.compose.material3.Typography
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
-// Set of Material typography styles to start with
-fun typography(): Typography {
-    return Typography().run {
-        copy(
-            displayLarge = displayLarge.copy(color = Color.White),
-            displayMedium = displayMedium.copy(color = Color.White),
-            displaySmall = displaySmall.copy(color = Color.White),
-            headlineLarge = headlineLarge.copy(color = Color.White),
-            headlineMedium = headlineMedium.copy(color = Color.White),
-            headlineSmall = headlineSmall.copy(color = Color.White),
-            titleLarge = titleLarge.copy(color = Color.White),
-            titleMedium = titleMedium.copy(color = Color.White),
-            titleSmall = titleSmall.copy(color = Color.White),
-            bodyLarge = bodyLarge.copy(color = Color.White),
-            bodyMedium = bodyMedium.copy(color = Color.White),
-            bodySmall = bodySmall.copy(color = Color.White),
-            labelLarge = labelLarge.copy(color = Color.White),
-            labelMedium = labelMedium.copy(color = Color.White),
-            labelSmall = labelSmall.copy(color = Color.White),
-        )
-    }
+// Display type leans on Roboto's Black weight for a chunky, confident header;
+// everything else stays regular/medium. One family, two clearly distinct roles.
+private val Display = FontFamily(Font(familyName = "sans-serif-black", weight = FontWeight.Black))
+private val Body = FontFamily.SansSerif
+
+val LauncherTypography = Typography().let { base ->
+    base.copy(
+        displayLarge = base.displayLarge.copy(fontFamily = Display, color = TextPrimary),
+        displayMedium = base.displayMedium.copy(fontFamily = Display, color = TextPrimary),
+        displaySmall = base.displaySmall.copy(fontFamily = Display, color = TextPrimary),
+        headlineLarge = base.headlineLarge.copy(fontFamily = Display, color = TextPrimary, letterSpacing = 0.sp),
+        headlineMedium = base.headlineMedium.copy(fontFamily = Display, color = TextPrimary, letterSpacing = 0.sp),
+        headlineSmall = base.headlineSmall.copy(fontFamily = Display, color = TextPrimary),
+        titleLarge = base.titleLarge.copy(fontFamily = Body, fontWeight = FontWeight.SemiBold, color = TextPrimary),
+        titleMedium = base.titleMedium.copy(fontFamily = Body, fontWeight = FontWeight.SemiBold, color = TextPrimary),
+        titleSmall = base.titleSmall.copy(fontFamily = Body, fontWeight = FontWeight.SemiBold, color = TextMuted),
+        bodyLarge = base.bodyLarge.copy(fontFamily = Body, color = TextPrimary),
+        bodyMedium = base.bodyMedium.copy(fontFamily = Body, color = TextPrimary),
+        bodySmall = base.bodySmall.copy(fontFamily = Body, color = TextMuted),
+        labelLarge = base.labelLarge.copy(fontFamily = Body, fontWeight = FontWeight.SemiBold, color = TextPrimary),
+        labelMedium = base.labelMedium.copy(fontFamily = Body, color = TextMuted),
+        labelSmall = base.labelSmall.copy(fontFamily = Body, color = TextMuted),
+    )
 }

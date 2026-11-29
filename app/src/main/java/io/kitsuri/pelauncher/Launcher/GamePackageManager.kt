@@ -76,36 +76,18 @@ class GamePackageManager private constructor(private val context: Context) {
     }
 
     fun loadAllLibraries() {
-        // Prefer APK jniLibs for libs that crash when loaded from writable files/natives
-        // (Android 16 + Google/Microsoft integrity/telemetry code).
-        File(nativeLibDir, "libpairipcore.so").delete()
-        File(nativeLibDir, "libmaesdk.so").delete()
-        File(nativeLibDir, "libPlayFabMultiplayer.so").delete()
-
         for (name in LOAD_ORDER) {
+            val file = File(nativeLibDir, name)
             CrashLogger.breadcrumb(context, "Loading $name")
             try {
-                when (name) {
-                    "libpairipcore.so" -> {
-                        System.loadLibrary("pairipcore")
-                        Log.d(TAG, "Loaded $name (APK)")
-                    }
-                    "libPlayFabMultiplayer.so" -> {
-                        System.loadLibrary("PlayFabMultiplayer")
-                        Log.d(TAG, "Loaded $name (APK)")
-                    }
-                    else -> {
-                        val file = File(nativeLibDir, name)
-                        if (file.exists()) {
-                            System.load(file.absolutePath)
-                        } else if (name == MC_LIB) {
-                            throw IllegalStateException("$MC_LIB missing")
-                        } else {
-                            System.loadLibrary(name.removePrefix("lib").removeSuffix(".so"))
-                        }
-                        Log.d(TAG, "Loaded $name")
-                    }
+                if (file.exists()) {
+                    System.load(file.absolutePath)
+                } else if (name == MC_LIB) {
+                    throw IllegalStateException("$MC_LIB missing")
+                } else {
+                    System.loadLibrary(name.removePrefix("lib").removeSuffix(".so"))
                 }
+                Log.d(TAG, "Loaded $name")
             } catch (e: Throwable) {
                 if (name == MC_LIB) throw e
                 Log.w(TAG, "Skipping $name: ${e.message}")
@@ -141,8 +123,6 @@ class GamePackageManager private constructor(private val context: Context) {
         private const val MC_LIB = "libminecraftpe.so"
 
         // Order matters: dependencies first, the game last.
-        // pairipcore + PlayFab from APK jniLibs; maesdk skipped (SIGSEGV);
-        // other game libs from extracted natives.
         private val LOAD_ORDER = listOf(
             "libc++_shared.so",
             "libpairipcore.so",
@@ -150,6 +130,7 @@ class GamePackageManager private constructor(private val context: Context) {
             "libMediaDecoders_Android.so",
             "libconscrypt_jni.so",
             "libHttpClient.Android.so",
+            "libmaesdk.so",
             "libPlayFabMultiplayer.so",
             MC_LIB
         )
