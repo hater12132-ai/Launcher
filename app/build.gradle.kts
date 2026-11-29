@@ -65,6 +65,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.kyant.backdrop)
+    implementation(libs.kyant.shapes)
     implementation(project(":minecraft"))
 
     implementation(libs.androidx.core.ktx)

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -31,17 +31,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import io.kitsuri.pelauncher.Launcher.CrashLogger
 import io.kitsuri.pelauncher.Launcher.GamePackageManager
@@ -61,19 +55,26 @@ import io.kitsuri.pelauncher.hud.HudConfig
 import io.kitsuri.pelauncher.hud.HudCorner
 import io.kitsuri.pelauncher.mods.ModEntry
 import io.kitsuri.pelauncher.mods.ModManager
-import io.kitsuri.pelauncher.theme.Arcane
 import io.kitsuri.pelauncher.theme.Danger
 import io.kitsuri.pelauncher.theme.Ember
 import io.kitsuri.pelauncher.theme.Hairline
-import io.kitsuri.pelauncher.theme.Panel
-import io.kitsuri.pelauncher.theme.PanelRaised
 import io.kitsuri.pelauncher.theme.ShinTheme
 import io.kitsuri.pelauncher.theme.TextMuted
 import io.kitsuri.pelauncher.theme.Void
+import io.kitsuri.pelauncher.ui.glass.GlassColors
+import io.kitsuri.pelauncher.ui.glass.GlassContainer
+import io.kitsuri.pelauncher.ui.glass.GlassRoot
+import io.kitsuri.pelauncher.ui.glass.LocalBackdrop
+import io.kitsuri.pelauncher.ui.glass.liquid.LiquidButton
+import io.kitsuri.pelauncher.ui.glass.liquid.LiquidSlider
+import io.kitsuri.pelauncher.ui.glass.liquid.LiquidToggle
 import kotlin.concurrent.thread
 
 private enum class Tab(val label: String) { PLAY("Play"), HUD("HUD"), MODS("Mods") }
 
+// Every surface in the client is liquid glass now (device is confirmed API 36, this
+// relies on RuntimeShader which needs API 33+ — do not strip that requirement later
+// without re-adding a fallback for any device below Android 13).
 class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -109,76 +110,95 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun LauncherApp() {
         var tab by remember { mutableStateOf(Tab.PLAY) }
-        Scaffold(
-            containerColor = Void,
-            bottomBar = { ShinNavBar(tab) { tab = it } }
-        ) { padding ->
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .background(Void)
-                    .padding(padding)
-                    .padding(horizontal = 20.dp, vertical = 16.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                when (tab) {
-                    Tab.PLAY -> PlayTab()
-                    Tab.HUD -> HudTab()
-                    Tab.MODS -> ModsTab()
+        GlassRoot {
+            Scaffold(containerColor = Color.Transparent, bottomBar = { ShinNavBar(tab) { tab = it } }) { padding ->
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    when (tab) {
+                        Tab.PLAY -> PlayTab()
+                        Tab.HUD -> HudTab()
+                        Tab.MODS -> ModsTab()
+                    }
                 }
             }
         }
     }
 
-    /** Square icon tiles with a left accent bar on the active tab, instead of a pill-shaped nav. */
+    /** Square icon tiles with a left accent bar on the active tab, on a glass bar. */
     @Composable
     private fun ShinNavBar(active: Tab, onSelect: (Tab) -> Unit) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .background(Panel)
-                .border(width = 1.dp, color = Hairline)
-                .padding(vertical = 10.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly
+        val icons = mapOf(
+            Tab.PLAY to Icons.Filled.PlayArrow,
+            Tab.HUD to Icons.Filled.Settings,
+            Tab.MODS to Icons.Filled.Star,
+        )
+        GlassContainer(
+            shape = MaterialTheme.shapes.medium,
+            tint = { GlassColors.SurfaceRaised },
+            modifier = Modifier.fillMaxWidth()
         ) {
-            val icons = mapOf(
-                Tab.PLAY to Icons.Filled.PlayArrow,
-                Tab.HUD to Icons.Filled.Settings,
-                Tab.MODS to Icons.Filled.Star,
-            )
-            Tab.entries.forEach { tab ->
-                val selected = tab == active
-                Column(
-                    Modifier.clickable { onSelect(tab) }.padding(horizontal = 18.dp, vertical = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Box(
-                        Modifier
-                            .width(28.dp).height(3.dp)
-                            .background(if (selected) Ember else Color.Transparent, RoundedCornerShape(2.dp))
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Icon(icons.getValue(tab), null, tint = if (selected) Ember else TextMuted)
-                    Spacer(Modifier.height(2.dp))
-                    Text(tab.label, style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) Ember else TextMuted)
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                Tab.entries.forEach { tab ->
+                    val selected = tab == active
+                    Column(
+                        Modifier.clickable { onSelect(tab) }.padding(horizontal = 18.dp, vertical = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(
+                            Modifier
+                                .width(28.dp).height(3.dp)
+                                .background(if (selected) Ember else Color.Transparent, RoundedCornerShape(2.dp))
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Icon(icons.getValue(tab), null, tint = if (selected) Ember else TextMuted)
+                        Spacer(Modifier.height(2.dp))
+                        Text(tab.label, style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) Ember else TextMuted)
+                    }
                 }
             }
         }
     }
 
-    /** A flat panel with a hairline border instead of a drop shadow. */
+    /** A black/grey liquid-glass panel used for every grouping on every tab. */
     @Composable
-    private fun Panel(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
-        Column(
-            modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.medium)
-                .background(Panel)
-                .border(1.dp, Hairline, MaterialTheme.shapes.medium)
-                .padding(16.dp),
-            content = content
-        )
+    private fun GlassPanel(
+        modifier: Modifier = Modifier,
+        shape: Shape = MaterialTheme.shapes.medium,
+        tint: Color = GlassColors.Surface,
+        content: @Composable ColumnScope.() -> Unit
+    ) {
+        GlassContainer(shape = shape, tint = { tint }, modifier = modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), content = content)
+        }
+    }
+
+    /** A secondary (neutral, no accent) glass button for less important actions. */
+    @Composable
+    private fun GlassSecondaryButton(
+        text: String,
+        onClick: () -> Unit,
+        modifier: Modifier = Modifier,
+        enabled: Boolean = true
+    ) {
+        LiquidButton(
+            onClick = onClick,
+            backdrop = LocalBackdrop.current,
+            surfaceColor = GlassColors.SurfaceRaised,
+            enabled = enabled,
+            height = 48.dp,
+            modifier = modifier.fillMaxWidth()
+        ) {
+            Text(text, style = MaterialTheme.typography.titleMedium, color = GlassColors.TextPrimary)
+        }
     }
 
     // ---- Play ----------------------------------------------------------------
@@ -192,15 +212,7 @@ class MainActivity : ComponentActivity() {
         Text("Bedrock launcher", style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(20.dp))
 
-        // Hero: the one place boldness is spent — bigger radius, ember border.
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(MaterialTheme.shapes.extraLarge)
-                .background(PanelRaised)
-                .border(1.dp, if (game != null) Ember else Hairline, MaterialTheme.shapes.extraLarge)
-                .padding(20.dp)
-        ) {
+        GlassPanel(shape = MaterialTheme.shapes.extraLarge, tint = GlassColors.SurfaceRaised) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(10.dp).clip(RoundedCornerShape(2.dp))
@@ -220,22 +232,24 @@ class MainActivity : ComponentActivity() {
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(Modifier.height(18.dp))
-            Button(
-                enabled = game != null && !busy,
+
+            LiquidButton(
                 onClick = { launchGame { busy = it } },
-                colors = ButtonDefaults.buttonColors(containerColor = Ember, contentColor = Void,
-                    disabledContainerColor = Hairline, disabledContentColor = TextMuted),
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().height(52.dp)
-            ) { Text(if (busy) "Preparing…" else "Launch", style = MaterialTheme.typography.titleMedium.copy(color = if (game != null && !busy) Void else TextMuted)) }
+                backdrop = LocalBackdrop.current,
+                tint = if (game != null && !busy) GlassColors.Ember else GlassColors.TextMuted.copy(alpha = 0.3f),
+                enabled = game != null && !busy,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (busy) "Preparing…" else "Launch",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = if (game != null && !busy) Color.Black else GlassColors.TextMuted
+                )
+            }
         }
 
         Spacer(Modifier.height(12.dp))
-        OutlinedButton(
-            onClick = { CrashLogger.exportNow(applicationContext) },
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Save debug log to Downloads") }
+        GlassSecondaryButton("Save debug log to Downloads", { CrashLogger.exportNow(applicationContext) })
 
         Spacer(Modifier.height(16.dp))
         Text(
@@ -263,11 +277,9 @@ class MainActivity : ComponentActivity() {
         Text("HUD", style = MaterialTheme.typography.displaySmall)
         Spacer(Modifier.height(16.dp))
 
-        Panel {
-            ToggleRow("Show HUD", enabled, accent = Ember) { enabled = it; cfg.enabled = it }
-        }
+        GlassPanel { ToggleRow("Show HUD", enabled) { enabled = it; cfg.enabled = it } }
         Spacer(Modifier.height(10.dp))
-        Panel {
+        GlassPanel {
             Text("Modules", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(6.dp))
             ToggleRow("FPS", fps) { fps = it; cfg.showFps = it }
@@ -278,7 +290,7 @@ class MainActivity : ComponentActivity() {
         }
 
         Spacer(Modifier.height(10.dp))
-        Panel {
+        GlassPanel {
             Text("Position", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(10.dp))
             // A 2x2 block that mirrors the four screen corners, rather than a row of chips.
@@ -309,31 +321,32 @@ class MainActivity : ComponentActivity() {
         }
 
         Spacer(Modifier.height(10.dp))
-        Panel {
+        GlassPanel {
             Text("Size", style = MaterialTheme.typography.titleSmall)
-            Slider(value = scale, onValueChange = { scale = it }, onValueChangeFinished = { cfg.scale = scale },
-                valueRange = 0.6f..2f, colors = SliderDefaults.colors(thumbColor = Ember, activeTrackColor = Ember))
+            Spacer(Modifier.height(8.dp))
+            LiquidSlider(
+                value = scale, onValueChange = { scale = it }, onValueChangeFinished = { cfg.scale = scale },
+                valueRange = 0.6f..2f, backdrop = LocalBackdrop.current, modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(12.dp))
             Text("Opacity", style = MaterialTheme.typography.titleSmall)
-            Slider(value = opacity, onValueChange = { opacity = it }, onValueChangeFinished = { cfg.opacity = opacity },
-                valueRange = 0.2f..1f, colors = SliderDefaults.colors(thumbColor = Ember, activeTrackColor = Ember))
+            Spacer(Modifier.height(8.dp))
+            LiquidSlider(
+                value = opacity, onValueChange = { opacity = it }, onValueChangeFinished = { cfg.opacity = opacity },
+                valueRange = 0.2f..1f, backdrop = LocalBackdrop.current, modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
     @Composable
-    private fun ToggleRow(label: String, checked: Boolean, accent: Color = Arcane, onChange: (Boolean) -> Unit) {
+    private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
         Row(
             Modifier.fillMaxWidth().padding(vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(label, style = MaterialTheme.typography.bodyMedium)
-            Switch(
-                checked = checked, onCheckedChange = onChange,
-                colors = SwitchDefaults.colors(
-                    checkedThumbColor = Void, checkedTrackColor = accent, checkedBorderColor = accent,
-                    uncheckedThumbColor = TextMuted, uncheckedTrackColor = Void, uncheckedBorderColor = Hairline
-                )
-            )
+            LiquidToggle(selected = checked, onSelect = onChange, backdrop = LocalBackdrop.current)
         }
     }
 
@@ -361,44 +374,34 @@ class MainActivity : ComponentActivity() {
             style = MaterialTheme.typography.bodySmall
         )
         Spacer(Modifier.height(16.dp))
-        OutlinedButton(
-            onClick = { picker.launch(arrayOf("*/*")) },
-            shape = MaterialTheme.shapes.medium,
-            modifier = Modifier.fillMaxWidth()
-        ) { Text("Import mod (.so)") }
+        GlassSecondaryButton("Import mod (.so)", { picker.launch(arrayOf("*/*")) })
         Spacer(Modifier.height(14.dp))
 
         if (mods.isEmpty()) {
-            Box(
-                Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                    .border(1.dp, Hairline, MaterialTheme.shapes.medium).padding(20.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("No mods imported yet.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+            GlassPanel {
+                Box(Modifier.fillMaxWidth().padding(vertical = 4.dp), contentAlignment = Alignment.Center) {
+                    Text("No mods imported yet.", style = MaterialTheme.typography.bodyMedium, color = TextMuted)
+                }
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             mods.forEach { mod ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.small)
-                        .background(Panel)
-                        .border(1.dp, Hairline, MaterialTheme.shapes.small),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(Modifier.width(4.dp).height(44.dp).background(if (mod.enabled) Ember else Hairline))
-                    Text(
-                        mod.name, Modifier.weight(1f).padding(horizontal = 12.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (mod.enabled) MaterialTheme.colorScheme.onSurface else TextMuted
-                    )
-                    Switch(
-                        checked = mod.enabled, onCheckedChange = { manager.setEnabled(mod.name, it); refresh() },
-                        colors = SwitchDefaults.colors(checkedThumbColor = Void, checkedTrackColor = Ember, checkedBorderColor = Ember)
-                    )
-                    IconButton(onClick = { manager.delete(mod.name); refresh() }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete ${mod.name}", tint = Danger)
+                GlassPanel(shape = MaterialTheme.shapes.small) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(4.dp).height(32.dp).background(if (mod.enabled) Ember else Hairline))
+                        Text(
+                            mod.name, Modifier.weight(1f).padding(horizontal = 12.dp),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (mod.enabled) MaterialTheme.colorScheme.onSurface else TextMuted
+                        )
+                        LiquidToggle(
+                            selected = mod.enabled,
+                            onSelect = { manager.setEnabled(mod.name, it); refresh() },
+                            backdrop = LocalBackdrop.current
+                        )
+                        IconButton(onClick = { manager.delete(mod.name); refresh() }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Delete ${mod.name}", tint = Danger)
+                        }
                     }
                 }
             }
