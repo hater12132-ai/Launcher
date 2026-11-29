@@ -76,30 +76,36 @@ class GamePackageManager private constructor(private val context: Context) {
     }
 
     fun loadAllLibraries() {
-        // Google pairipcore aborts outside com.mojang.minecraftpe — use APK stub.
-        // Microsoft maesdk SIGSEGVs on load outside official package — skip it.
-        // PlayFab is DT_NEEDED by libminecraftpe.so — load from extracted natives.
+        // Prefer APK jniLibs for libs that crash when loaded from writable files/natives
+        // (Android 16 + Google/Microsoft integrity/telemetry code).
         File(nativeLibDir, "libpairipcore.so").delete()
         File(nativeLibDir, "libmaesdk.so").delete()
+        File(nativeLibDir, "libPlayFabMultiplayer.so").delete()
 
         for (name in LOAD_ORDER) {
             CrashLogger.breadcrumb(context, "Loading $name")
             try {
-                if (name == "libpairipcore.so") {
-                    System.loadLibrary("pairipcore")
-                    Log.d(TAG, "Loaded $name (APK stub)")
-                    continue
+                when (name) {
+                    "libpairipcore.so" -> {
+                        System.loadLibrary("pairipcore")
+                        Log.d(TAG, "Loaded $name (APK)")
+                    }
+                    "libPlayFabMultiplayer.so" -> {
+                        System.loadLibrary("PlayFabMultiplayer")
+                        Log.d(TAG, "Loaded $name (APK)")
+                    }
+                    else -> {
+                        val file = File(nativeLibDir, name)
+                        if (file.exists()) {
+                            System.load(file.absolutePath)
+                        } else if (name == MC_LIB) {
+                            throw IllegalStateException("$MC_LIB missing")
+                        } else {
+                            System.loadLibrary(name.removePrefix("lib").removeSuffix(".so"))
+                        }
+                        Log.d(TAG, "Loaded $name")
+                    }
                 }
-
-                val file = File(nativeLibDir, name)
-                if (file.exists()) {
-                    System.load(file.absolutePath)
-                } else if (name == MC_LIB) {
-                    throw IllegalStateException("$MC_LIB missing")
-                } else {
-                    System.loadLibrary(name.removePrefix("lib").removeSuffix(".so"))
-                }
-                Log.d(TAG, "Loaded $name")
             } catch (e: Throwable) {
                 if (name == MC_LIB) throw e
                 Log.w(TAG, "Skipping $name: ${e.message}")
@@ -135,8 +141,8 @@ class GamePackageManager private constructor(private val context: Context) {
         private const val MC_LIB = "libminecraftpe.so"
 
         // Order matters: dependencies first, the game last.
-        // pairipcore = APK stub; PlayFab from extracted natives (required by libminecraftpe);
-        // maesdk skipped (SIGSEGV outside official package).
+        // pairipcore + PlayFab from APK jniLibs; maesdk skipped (SIGSEGV);
+        // other game libs from extracted natives.
         private val LOAD_ORDER = listOf(
             "libc++_shared.so",
             "libpairipcore.so",
