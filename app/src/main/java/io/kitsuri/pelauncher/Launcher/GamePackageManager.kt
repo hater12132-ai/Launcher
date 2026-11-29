@@ -76,17 +76,16 @@ class GamePackageManager private constructor(private val context: Context) {
     }
 
     fun loadAllLibraries() {
-        // Never load Google's extracted pairipcore — it aborts with
-        // "RegisterNatives received NULL jclass" outside com.mojang.minecraftpe.
-        // We ship a small stub in jniLibs/arm64-v8a/libpairipcore.so instead.
+        // Never load Google's pairipcore or Microsoft maesdk from extracted
+        // game natives — they crash outside com.mojang.minecraftpe.
         File(nativeLibDir, "libpairipcore.so").delete()
+        File(nativeLibDir, "libmaesdk.so").delete()
 
         for (name in LOAD_ORDER) {
             CrashLogger.breadcrumb(context, "Loading $name")
             try {
                 if (name == "libpairipcore.so") {
-                    // Always from this APK (stub), never from extracted game natives
-                    System.loadLibrary("pairipcore")
+                    System.loadLibrary("pairipcore")  // APK stub
                     Log.d(TAG, "Loaded $name (APK stub)")
                     continue
                 }
@@ -135,6 +134,7 @@ class GamePackageManager private constructor(private val context: Context) {
         private const val MC_LIB = "libminecraftpe.so"
 
         // Order matters: dependencies first, the game last.
+        // pairipcore → APK stub only; maesdk/PlayFab skipped (crash outside official pkg)
         private val LOAD_ORDER = listOf(
             "libc++_shared.so",
             "libpairipcore.so",
@@ -142,8 +142,8 @@ class GamePackageManager private constructor(private val context: Context) {
             "libMediaDecoders_Android.so",
             "libconscrypt_jni.so",
             "libHttpClient.Android.so",
-            "libmaesdk.so",
-            "libPlayFabMultiplayer.so",
+            // "libmaesdk.so",
+            // "libPlayFabMultiplayer.so",
             MC_LIB
         )
 
