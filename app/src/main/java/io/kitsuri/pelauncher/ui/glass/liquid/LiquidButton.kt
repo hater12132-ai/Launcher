@@ -25,7 +25,6 @@ import com.kyant.backdrop.effects.blur
 import com.kyant.backdrop.effects.lens
 import com.kyant.backdrop.effects.vibrancy
 import com.kyant.shapes.Capsule
-import io.kitsuri.pelauncher.ui.glass.GlassStyle
 import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -59,8 +58,8 @@ fun LiquidButton(
                 shape = { Capsule() },
                 effects = {
                     vibrancy()
-                    blur(GlassStyle.BlurRadius.toPx())
-                    lens(GlassStyle.Refraction.toPx() * 0.6f, GlassStyle.Refraction.toPx() * 1.2f)
+                    blur(LENS_BLUR.toPx())
+                    lens(12f.dp.toPx(), 24f.dp.toPx())
                 },
                 layerBlock = {
                     val width = size.width
@@ -99,5 +98,6 @@ fun LiquidButton(
 }
 
 private const val HUE_ALPHA = 0.6f
+private val LENS_BLUR = 2.dp
 private const val FILL_ALPHA = 0.45f
 private const val DISABLED_TINT = 0.35f

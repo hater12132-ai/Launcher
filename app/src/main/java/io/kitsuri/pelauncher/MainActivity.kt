@@ -65,6 +65,7 @@ import io.kitsuri.pelauncher.ui.glass.GlassColors
 import io.kitsuri.pelauncher.ui.glass.GlassContainer
 import io.kitsuri.pelauncher.ui.glass.GlassRoot
 import io.kitsuri.pelauncher.ui.glass.LocalBackdrop
+import io.kitsuri.pelauncher.ui.glass.WarpIntro
 import io.kitsuri.pelauncher.ui.glass.liquid.LiquidButton
 import io.kitsuri.pelauncher.ui.glass.liquid.LiquidSlider
 import io.kitsuri.pelauncher.ui.glass.liquid.LiquidToggle
@@ -79,7 +80,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { ShinTheme { LauncherApp() } }
+        setContent { ShinTheme { WarpIntro { LauncherApp() } } }
     }
 
     private fun launchGame(onBusy: (Boolean) -> Unit) {
