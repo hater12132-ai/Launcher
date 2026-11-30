@@ -62,7 +62,14 @@ class HudOverlayView(
     init {
         isClickable = false
         isFocusable = false
+        isFocusableInTouchMode = false
+        isEnabled = true
+        // Critical: do not become the touch target above the game SurfaceView.
+        importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+
+    /** Never claim a touch stream — let events fall through to the game. */
+    override fun dispatchTouchEvent(event: MotionEvent?): Boolean = false
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()

@@ -12,6 +12,7 @@ import io.kitsuri.pelauncher.hud.HudConfig
 import io.kitsuri.pelauncher.hud.HudOverlayView
 import io.kitsuri.pelauncher.mods.ModManager
 import org.conscrypt.Conscrypt
+import org.fmod.FMOD
 import java.security.Security
 
 class MinecraftActivity : MainActivity() {
@@ -33,6 +34,7 @@ class MinecraftActivity : MainActivity() {
                 Log.w(TAG, "Conscrypt init failed: ${e.message}")
             }
 
+            FMOD.init(this)
             gameManager.loadAllLibraries()
             CrashLogger.breadcrumb(this, "Game libraries loaded; loading shin")
             System.loadLibrary("shin")
@@ -68,10 +70,16 @@ class MinecraftActivity : MainActivity() {
         val config = HudConfig(this)
         if (!config.enabled) return
         val overlay = HudOverlayView(this, config, clicks) { nativeGetFrameCount() }
+        // Keep overlay out of the touch hierarchy as much as possible.
+        overlay.isClickable = false
+        overlay.isFocusable = false
+        overlay.setOnTouchListener { _, _ -> false }
         addContentView(
             overlay,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
+        // Re-order: ensure game content keeps focus for input.
+        overlay.elevation = 0f
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
