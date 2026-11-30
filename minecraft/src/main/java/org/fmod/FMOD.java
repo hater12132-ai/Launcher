@@ -3,6 +3,7 @@ package org.fmod;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.AssetManager;
+import android.media.AudioDeviceInfo;
 import android.media.AudioManager;
 import android.os.Build;
 import android.util.Log;
@@ -80,5 +81,29 @@ public class FMOD {
     public static int getDeviceType(int deviceId) {
         Log.d("fmod", "FMOD::getDeviceType called with deviceId: " + deviceId);
         return 0;
+    }
+
+    /**
+     * Required by newer libfmod.so (GetStaticMethodID from native).
+     * @param type 0 = output devices, non-zero may mean input; we return outputs.
+     */
+    public static AudioDeviceInfo[] getAudioDevices(int type) {
+        if (gContext == null) {
+            return new AudioDeviceInfo[0];
+        }
+        try {
+            AudioManager am = (AudioManager) gContext.getSystemService(Context.AUDIO_SERVICE);
+            if (am == null) {
+                return new AudioDeviceInfo[0];
+            }
+            int flags = (type == 0)
+                    ? AudioManager.GET_DEVICES_OUTPUTS
+                    : AudioManager.GET_DEVICES_ALL;
+            AudioDeviceInfo[] devices = am.getDevices(flags);
+            return devices != null ? devices : new AudioDeviceInfo[0];
+        } catch (Exception e) {
+            Log.w("fmod", "getAudioDevices failed: " + e.getMessage());
+            return new AudioDeviceInfo[0];
+        }
     }
 }
