@@ -340,6 +340,23 @@ public class MainActivity extends GameActivity implements View.OnKeyListener, Fi
         clipboardManager.setPrimaryClip(ClipData.newPlainText("Clipdata", value));
     }
 
+    /** Required by newer libminecraftpe.so (GetMethodID from native). */
+    public String getClipboardText() {
+        try {
+            if (clipboardManager == null) {
+                clipboardManager = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            }
+            ClipData clip = clipboardManager.getPrimaryClip();
+            if (clip != null && clip.getItemCount() > 0) {
+                CharSequence text = clip.getItemAt(0).coerceToText(this);
+                return text != null ? text.toString() : "";
+            }
+        } catch (Exception e) {
+            // ignore
+        }
+        return "";
+    }
+
     public float getKeyboardHeight() {
         return keyboardHeight;
     }
