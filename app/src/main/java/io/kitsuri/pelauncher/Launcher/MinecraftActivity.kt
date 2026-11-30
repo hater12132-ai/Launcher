@@ -1,10 +1,11 @@
 package io.kitsuri.pelauncher.Launcher
 
 import android.content.res.AssetManager
+import android.graphics.PixelFormat
 import android.os.Bundle
 import android.util.Log
+import android.view.Gravity
 import android.view.MotionEvent
-import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Toast
@@ -24,10 +25,9 @@ class MinecraftActivity : MainActivity() {
 
     private lateinit var gameManager: GamePackageManager
     private val clicks = ClickTracker()
+    private var hudView: HudOverlayView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Fullscreen before content so GameActivity surface matches the window
-        // (avoids 2560x1600 window vs 2560x1440 surface touch mismatch on tablets).
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
@@ -78,12 +78,18 @@ class MinecraftActivity : MainActivity() {
         super.onCreate(savedInstanceState)
         CrashLogger.breadcrumb(this, "super.onCreate returned; attaching HUD")
 
-        // Force content root to fill the window after GameActivity creates the surface.
         forceContentFullscreen()
         hideSystemBars()
 
-        attachHud()
+        // Delay HUD so GameActivity surface fully owns the first frames/input.
+        window.decorView.postDelayed({ attachHudViaWindowManager() }, 1500)
+
         CrashLogger.breadcrumb(this, "onCreate finished")
+    }
+
+    override fun onDestroy() {
+        removeHud()
+        super.onDestroy()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -122,35 +128,64 @@ class MinecraftActivity : MainActivity() {
         )
     }
 
-    private fun attachHud() {
+    /**
+     * HUD must NOT sit in the activity content hierarchy — even a transparent
+     * View that returns false from onTouchEvent can still break GameActivity
+     * input routing on some OEMs (MIUI/Android 16). Use a separate WM layer
+     * that is explicitly non-touchable.
+     */
+    private fun attachHudViaWindowManager() {
+        if (hudView != null) return
         val config = HudConfig(this)
-        if (!config.enabled) return
+        if (!config.enabled) {
+            CrashLogger.breadcrumb(this, "HUD disabled in config")
+            return
+        }
         val overlay = HudOverlayView(this, config, clicks) { nativeGetFrameCount() }
-        overlay.isClickable = false
-        overlay.isFocusable = false
-        overlay.setOnTouchListener { _, _ -> false }
-        addContentView(
-            overlay,
-            ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_APPLICATION_PANEL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT
         )
-        overlay.elevation = 0f
+        params.gravity = Gravity.TOP or Gravity.START
+        params.token = window.decorView.windowToken
+        try {
+            windowManager.addView(overlay, params)
+            hudView = overlay
+            CrashLogger.breadcrumb(this, "HUD attached via WindowManager (NOT_TOUCHABLE)")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to attach HUD", e)
+            CrashLogger.breadcrumb(this, "HUD attach failed: ${e.message}")
+        }
+    }
+
+    private fun removeHud() {
+        val v = hudView ?: return
+        try {
+            windowManager.removeViewImmediate(v)
+        } catch (_: Exception) {
+        }
+        hudView = null
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        if (ev != null) {
-            if (ev.actionMasked == MotionEvent.ACTION_DOWN ||
-                ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN
-            ) {
-                clicks.record()
-                // Log first downs so exported crash/debug log shows if taps land on UI
-                CrashLogger.breadcrumb(
-                    this,
-                    "Touch DOWN x=${ev.x.toInt()} y=${ev.y.toInt()} raw=${ev.rawX.toInt()},${ev.rawY.toInt()}"
-                )
-            }
+        if (ev != null &&
+            (ev.actionMasked == MotionEvent.ACTION_DOWN ||
+                ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN)
+        ) {
+            clicks.record()
+            CrashLogger.breadcrumb(
+                this,
+                "Touch DOWN x=${ev.x.toInt()} y=${ev.y.toInt()} children=${
+                    findViewById<ViewGroup>(android.R.id.content)?.childCount ?: -1
+                }"
+            )
         }
         return super.dispatchTouchEvent(ev)
     }
