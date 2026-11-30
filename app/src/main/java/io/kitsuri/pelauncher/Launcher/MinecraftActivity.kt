@@ -4,8 +4,13 @@ import android.content.res.AssetManager
 import android.os.Bundle
 import android.util.Log
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.Toast
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.mojang.minecraftpe.MainActivity
 import io.kitsuri.pelauncher.hud.ClickTracker
 import io.kitsuri.pelauncher.hud.HudConfig
@@ -21,11 +26,20 @@ class MinecraftActivity : MainActivity() {
     private val clicks = ClickTracker()
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Fullscreen before content so GameActivity surface matches the window
+        // (avoids 2560x1600 window vs 2560x1440 surface touch mismatch on tablets).
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemBars()
+
         CrashLogger.resetBreadcrumbs(this)
         CrashLogger.breadcrumb(this, "MinecraftActivity.onCreate start")
         try {
             gameManager = GamePackageManager.getInstance(applicationContext)
-            CrashLogger.breadcrumb(this, "Game found: ${gameManager.info.packageName} ${gameManager.versionName}")
+            CrashLogger.breadcrumb(
+                this,
+                "Game found: ${gameManager.info.packageName} ${gameManager.versionName}"
+            )
             Log.i(TAG, "Launching ${gameManager.info.packageName} ${gameManager.versionName}")
 
             try {
@@ -42,15 +56,16 @@ class MinecraftActivity : MainActivity() {
             nativeOnLauncherLoaded(gameManager.getMinecraftPePath())
             CrashLogger.breadcrumb(this, "libminecraftpe.so mapped; installing frame counter")
 
-            // Real in-game frame counter for the FPS HUD.
             val hooked = nativeInstallFrameCounter()
             Log.i(TAG, "Frame counter hooked: $hooked")
 
             CrashLogger.breadcrumb(this, "Frame counter done; loading mods")
-            // Native mods get to install their hooks before the game runs.
             val mods = ModManager(this).enabledPaths()
             if (mods.isNotEmpty()) {
-                Log.i(TAG, "Loaded ${nativeLoadMods(mods.toTypedArray(), gameManager.versionName)} of ${mods.size} mod(s)")
+                Log.i(
+                    TAG,
+                    "Loaded ${nativeLoadMods(mods.toTypedArray(), gameManager.versionName)} of ${mods.size} mod(s)"
+                )
             }
         } catch (e: Throwable) {
             CrashLogger.breadcrumb(this, "FAILED: ${e.javaClass.simpleName}: ${e.message}")
@@ -62,31 +77,80 @@ class MinecraftActivity : MainActivity() {
         CrashLogger.breadcrumb(this, "Init OK; calling super.onCreate (game starts)")
         super.onCreate(savedInstanceState)
         CrashLogger.breadcrumb(this, "super.onCreate returned; attaching HUD")
+
+        // Force content root to fill the window after GameActivity creates the surface.
+        forceContentFullscreen()
+        hideSystemBars()
+
         attachHud()
         CrashLogger.breadcrumb(this, "onCreate finished")
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            hideSystemBars()
+            forceContentFullscreen()
+        }
+    }
+
+    private fun hideSystemBars() {
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    }
+
+    private fun forceContentFullscreen() {
+        val content = findViewById<ViewGroup>(android.R.id.content) ?: return
+        content.fitsSystemWindows = false
+        for (i in 0 until content.childCount) {
+            val child = content.getChildAt(i)
+            val lp = child.layoutParams
+            if (lp != null) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                lp.height = ViewGroup.LayoutParams.MATCH_PARENT
+                child.layoutParams = lp
+            }
+            child.fitsSystemWindows = false
+        }
+        content.requestLayout()
+        val dm = resources.displayMetrics
+        CrashLogger.breadcrumb(
+            this,
+            "Window ${dm.widthPixels}x${dm.heightPixels} contentChildren=${content.childCount}"
+        )
     }
 
     private fun attachHud() {
         val config = HudConfig(this)
         if (!config.enabled) return
         val overlay = HudOverlayView(this, config, clicks) { nativeGetFrameCount() }
-        // Keep overlay out of the touch hierarchy as much as possible.
         overlay.isClickable = false
         overlay.isFocusable = false
         overlay.setOnTouchListener { _, _ -> false }
         addContentView(
             overlay,
-            ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
         )
-        // Re-order: ensure game content keeps focus for input.
         overlay.elevation = 0f
     }
 
     override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        if (ev != null && (ev.actionMasked == MotionEvent.ACTION_DOWN ||
-                    ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN)
-        ) {
-            clicks.record()
+        if (ev != null) {
+            if (ev.actionMasked == MotionEvent.ACTION_DOWN ||
+                ev.actionMasked == MotionEvent.ACTION_POINTER_DOWN
+            ) {
+                clicks.record()
+                // Log first downs so exported crash/debug log shows if taps land on UI
+                CrashLogger.breadcrumb(
+                    this,
+                    "Touch DOWN x=${ev.x.toInt()} y=${ev.y.toInt()} raw=${ev.rawX.toInt()},${ev.rawY.toInt()}"
+                )
+            }
         }
         return super.dispatchTouchEvent(ev)
     }
