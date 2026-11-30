@@ -237,14 +237,14 @@ class MainActivity : ComponentActivity() {
             LiquidButton(
                 onClick = { launchGame { busy = it } },
                 backdrop = LocalBackdrop.current,
-                tint = if (game != null && !busy) GlassColors.Ember else GlassColors.TextMuted.copy(alpha = 0.3f),
-                enabled = game != null && !busy,
+                tint = if (!busy) GlassColors.Ember else GlassColors.TextMuted.copy(alpha = 0.3f),
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     if (busy) "Preparing…" else "Launch",
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (game != null && !busy) Color.Black else GlassColors.TextMuted
+                    color = if (!busy) Color.Black else GlassColors.TextMuted
                 )
             }
         }
