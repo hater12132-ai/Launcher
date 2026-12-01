@@ -68,9 +68,9 @@ class GamePackageManager private constructor(private val context: Context) {
                         val name = entry.name
                         if (!name.startsWith("lib/$ABI/") || !name.endsWith(".so")) continue
                         val soName = name.substringAfterLast('/')
-                        // Real pairipcore aborts on JNI RegisterNatives in a non-Play
-                        // package. We ship a tiny stub in jniLibs instead.
-                        if (soName == "libpairipcore.so") continue
+                        // Skip anti-cheat / integrity libs that SIGSEGV or abort
+                        // outside the official com.mojang.minecraftpe process.
+                        if (soName in SKIP_EXTRACT_LIBS) continue
                         val out = File(dir, soName)
                         zip.getInputStream(entry).use { input ->
                             FileOutputStream(out).use { input.copyTo(it) }
@@ -90,27 +90,36 @@ class GamePackageManager private constructor(private val context: Context) {
     }
 
     fun loadAllLibraries() {
-        // Drop any previously extracted real pairipcore (old installs).
-        File(nativeLibDir, "libpairipcore.so").delete()
+        // Remove previously extracted crashy libs (old installs).
+        for (bad in SKIP_EXTRACT_LIBS) {
+            File(nativeLibDir, bad).delete()
+        }
 
         for (name in LOAD_ORDER) {
             CrashLogger.breadcrumb(context, "Loading $name")
             try {
-                if (name == "libpairipcore.so") {
-                    // Always use the stub packaged in this APK's jniLibs.
-                    System.loadLibrary("pairipcore")
-                    Log.d(TAG, "Loaded pairipcore STUB from APK")
-                    continue
+                when {
+                    name == "libpairipcore.so" -> {
+                        // Tiny stub from this APK's jniLibs.
+                        System.loadLibrary("pairipcore")
+                        Log.d(TAG, "Loaded pairipcore STUB from APK")
+                    }
+                    name in SKIP_LOAD_LIBS -> {
+                        Log.w(TAG, "Skipping $name (crashes outside official MC)")
+                        CrashLogger.breadcrumb(context, "Skipped $name")
+                    }
+                    else -> {
+                        val file = File(nativeLibDir, name)
+                        if (file.exists()) {
+                            System.load(file.absolutePath)
+                        } else if (name == MC_LIB) {
+                            throw IllegalStateException("$MC_LIB missing")
+                        } else {
+                            System.loadLibrary(name.removePrefix("lib").removeSuffix(".so"))
+                        }
+                        Log.d(TAG, "Loaded $name")
+                    }
                 }
-                val file = File(nativeLibDir, name)
-                if (file.exists()) {
-                    System.load(file.absolutePath)
-                } else if (name == MC_LIB) {
-                    throw IllegalStateException("$MC_LIB missing")
-                } else {
-                    System.loadLibrary(name.removePrefix("lib").removeSuffix(".so"))
-                }
-                Log.d(TAG, "Loaded $name")
             } catch (e: Throwable) {
                 if (name == MC_LIB) throw e
                 Log.w(TAG, "Skipping $name: ${e.message}")
