@@ -18,8 +18,11 @@ data class GameInfo(val packageName: String, val versionName: String, val versio
 
 /**
  * Wraps the Minecraft the player already has installed: its native libraries
- * are extracted from the installed APK(s) and its assets are mounted, nothing
- * from the game is bundled in this launcher.
+ * are extracted from the installed APK(s) and its assets are mounted.
+ *
+ * Some integrity libraries (pairipcore, maesdk) abort/SEGV when loaded outside
+ * the official package. Those are skipped or replaced with a stub so the game
+ * can still launch. Online anti-cheat / Connecting is a separate issue.
  */
 class GamePackageManager private constructor(private val context: Context) {
 
@@ -53,11 +56,19 @@ class GamePackageManager private constructor(private val context: Context) {
 
     private fun extractNatives(apks: List<String>): File {
         val pkgInfo = context.packageManager.getPackageInfo(info.packageName, 0)
-        val dir = File(context.filesDir, "natives/${info.packageName}-${info.versionCode}-${pkgInfo.lastUpdateTime}")
+        val dir = File(
+            context.filesDir,
+            "natives/${info.packageName}-${info.versionCode}-${pkgInfo.lastUpdateTime}"
+        )
         val marker = File(dir, ".complete")
-        if (marker.exists() && File(dir, MC_LIB).exists()) return dir
+        if (marker.exists() && File(dir, MC_LIB).exists()) {
+            // Still delete crashy libs left from older builds.
+            for (bad in SKIP_LIBS) {
+                File(dir, bad).delete()
+            }
+            return dir
+        }
 
-        // A new game version arrived: drop older extractions.
         File(context.filesDir, "natives").listFiles()?.forEach { if (it != dir) it.deleteRecursively() }
         dir.mkdirs()
 
@@ -68,9 +79,7 @@ class GamePackageManager private constructor(private val context: Context) {
                         val name = entry.name
                         if (!name.startsWith("lib/$ABI/") || !name.endsWith(".so")) continue
                         val soName = name.substringAfterLast('/')
-                        // Skip anti-cheat / integrity libs that SIGSEGV or abort
-                        // outside the official com.mojang.minecraftpe process.
-                        if (soName in SKIP_EXTRACT_LIBS) continue
+                        if (soName in SKIP_LIBS) continue
                         val out = File(dir, soName)
                         zip.getInputStream(entry).use { input ->
                             FileOutputStream(out).use { input.copyTo(it) }
@@ -90,8 +99,7 @@ class GamePackageManager private constructor(private val context: Context) {
     }
 
     fun loadAllLibraries() {
-        // Remove previously extracted crashy libs (old installs).
-        for (bad in SKIP_EXTRACT_LIBS) {
+        for (bad in SKIP_LIBS) {
             File(nativeLibDir, bad).delete()
         }
 
@@ -100,13 +108,15 @@ class GamePackageManager private constructor(private val context: Context) {
             try {
                 when {
                     name == "libpairipcore.so" -> {
-                        // Tiny stub from this APK's jniLibs.
+                        // Stub packaged in this APK (jniLibs). Real one aborts.
                         System.loadLibrary("pairipcore")
                         Log.d(TAG, "Loaded pairipcore STUB from APK")
                     }
-                    name in SKIP_LOAD_LIBS -> {
-                        Log.w(TAG, "Skipping $name (crashes outside official MC)")
-                        CrashLogger.breadcrumb(context, "Skipped $name")
+                    name == "libmaesdk.so" -> {
+                        // Real maesdk SIGSEGVs on load outside official MC.
+                        // Skipping is temporary so launch works; not a permanent design.
+                        Log.w(TAG, "Skipping libmaesdk.so (native crash outside official package)")
+                        CrashLogger.breadcrumb(context, "Skipped libmaesdk.so")
                     }
                     else -> {
                         val file = File(nativeLibDir, name)
@@ -155,7 +165,15 @@ class GamePackageManager private constructor(private val context: Context) {
         private const val ABI = "arm64-v8a"
         private const val MC_LIB = "libminecraftpe.so"
 
-        // Order matters: dependencies first, the game last.
+        /**
+         * Integrity libs that crash the process when loaded under a custom package.
+         * pairip → use APK stub; maesdk → skip until we have a safe load path.
+         */
+        private val SKIP_LIBS = setOf(
+            "libpairipcore.so",
+            "libmaesdk.so"
+        )
+
         private val LOAD_ORDER = listOf(
             "libc++_shared.so",
             "libpairipcore.so",
@@ -174,9 +192,9 @@ class GamePackageManager private constructor(private val context: Context) {
             "com.mojang.minecraftpe.preview"
         )
 
-        @Volatile private var instance: GamePackageManager? = null
+        @Volatile
+        private var instance: GamePackageManager? = null
 
-        /** Cheap check, safe to call from the UI thread. Null if no Minecraft is installed. */
         fun detect(context: Context): GameInfo? {
             val pm = context.packageManager
             for (pkg in KNOWN_PACKAGES) {
@@ -190,7 +208,6 @@ class GamePackageManager private constructor(private val context: Context) {
             return null
         }
 
-        /** Heavy on first call after a game update (extracts natives): call off the main thread. */
         fun getInstance(context: Context): GamePackageManager =
             instance ?: synchronized(this) {
                 instance ?: GamePackageManager(context.applicationContext).also { instance = it }
