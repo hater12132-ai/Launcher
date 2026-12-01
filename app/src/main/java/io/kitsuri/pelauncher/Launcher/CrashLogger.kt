@@ -193,21 +193,43 @@ object CrashLogger {
 
     private fun write(app: Context, reason: String): String {
         val name = "Launcher-crash-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.txt"
-        val bytes = buildReport(app, reason).toByteArray()
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.MediaColumns.DISPLAY_NAME, name)
-                put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
-                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
-            }
-            val uri = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Couldn't create file in Downloads")
-            app.contentResolver.openOutputStream(uri)!!.use { it.write(bytes) }
-            return "Downloads/$name"
+        val bytes = try {
+            buildReport(app, reason).toByteArray()
+        } catch (t: Throwable) {
+            // Even report building can fail; still save something.
+            ("Launcher crash report (partial)\nReason: $reason\nError building full report: ${t.message}\n").toByteArray()
         }
-        val dir = File(app.getExternalFilesDir(null), "crash-logs").apply { mkdirs() }
-        val file = File(dir, name)
+
+        // 1) Prefer public Downloads (Android 10+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                val values = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "text/plain")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                }
+                val uri = app.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                if (uri != null) {
+                    app.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    return "Downloads/$name"
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "MediaStore Downloads failed: ${t.message}")
+            }
+        }
+
+        // 2) App external files (no special permission)
+        try {
+            val dir = File(app.getExternalFilesDir(null), "crash-logs").apply { mkdirs() }
+            val file = File(dir, name)
+            file.writeBytes(bytes)
+            return file.absolutePath
+        } catch (t: Throwable) {
+            Log.w(TAG, "externalFilesDir failed: ${t.message}")
+        }
+
+        // 3) Internal filesDir last resort
+        val file = File(app.filesDir, name)
         file.writeBytes(bytes)
         return file.absolutePath
     }

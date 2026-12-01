@@ -23,15 +23,6 @@ import java.security.Security
 
 class MinecraftActivity : MainActivity() {
 
-    /**
-     * Xbox Live / Minecraft services check the running package name.
-     * Without the official id, post-login "Connecting…" never finishes.
-     * Real applicationId stays io.kitsuri.pelauncher (install identity).
-     */
-    override fun getPackageName(): String = SPOOF_PACKAGE
-
-    override fun getOpPackageName(): String = SPOOF_PACKAGE
-
     private lateinit var gameManager: GamePackageManager
     private val clicks = ClickTracker()
     private var hudView: HudOverlayView? = null
@@ -79,6 +70,10 @@ class MinecraftActivity : MainActivity() {
         } catch (e: Throwable) {
             CrashLogger.breadcrumb(this, "FAILED: ${e.javaClass.simpleName}: ${e.message}")
             Log.e(TAG, "Failed to initialize game", e)
+            try {
+                CrashLogger.exportNow(this)
+            } catch (_: Throwable) {
+            }
             Toast.makeText(this, "Failed to load game: ${e.message}", Toast.LENGTH_LONG).show()
             finish()
             return
@@ -203,6 +198,5 @@ class MinecraftActivity : MainActivity() {
 
     companion object {
         private const val TAG = "MinecraftActivity"
-        const val SPOOF_PACKAGE = "com.mojang.minecraftpe"
     }
 }
