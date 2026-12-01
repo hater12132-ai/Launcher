@@ -35,9 +35,6 @@ class GamePackageManager private constructor(private val context: Context) {
         appInfo.sourceDir?.let { apks.add(it) }
         appInfo.splitSourceDirs?.forEach { apks.add(it) }
         nativeLibDir = extractNatives(apks).absolutePath
-        // Prefer the system-built AssetManager for the real game package.
-        // Manual addAssetPath often misses splits/asset packs → "unknown image type"
-        // and broken Dressing Room / Marketplace UI textures.
         assetManager = try {
             val gameCtx = context.createPackageContext(
                 info.packageName,
@@ -70,7 +67,11 @@ class GamePackageManager private constructor(private val context: Context) {
                     for (entry in java.util.Collections.list(zip.entries())) {
                         val name = entry.name
                         if (!name.startsWith("lib/$ABI/") || !name.endsWith(".so")) continue
-                        val out = File(dir, name.substringAfterLast('/'))
+                        val soName = name.substringAfterLast('/')
+                        // Real pairipcore aborts on JNI RegisterNatives in a non-Play
+                        // package. We ship a tiny stub in jniLibs instead.
+                        if (soName == "libpairipcore.so") continue
+                        val out = File(dir, soName)
                         zip.getInputStream(entry).use { input ->
                             FileOutputStream(out).use { input.copyTo(it) }
                         }
@@ -89,10 +90,19 @@ class GamePackageManager private constructor(private val context: Context) {
     }
 
     fun loadAllLibraries() {
+        // Drop any previously extracted real pairipcore (old installs).
+        File(nativeLibDir, "libpairipcore.so").delete()
+
         for (name in LOAD_ORDER) {
-            val file = File(nativeLibDir, name)
             CrashLogger.breadcrumb(context, "Loading $name")
             try {
+                if (name == "libpairipcore.so") {
+                    // Always use the stub packaged in this APK's jniLibs.
+                    System.loadLibrary("pairipcore")
+                    Log.d(TAG, "Loaded pairipcore STUB from APK")
+                    continue
+                }
+                val file = File(nativeLibDir, name)
                 if (file.exists()) {
                     System.load(file.absolutePath)
                 } else if (name == MC_LIB) {
@@ -104,6 +114,7 @@ class GamePackageManager private constructor(private val context: Context) {
             } catch (e: Throwable) {
                 if (name == MC_LIB) throw e
                 Log.w(TAG, "Skipping $name: ${e.message}")
+                CrashLogger.breadcrumb(context, "Skip $name: ${e.message}")
             }
         }
     }
