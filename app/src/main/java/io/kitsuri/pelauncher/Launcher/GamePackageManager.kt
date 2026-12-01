@@ -13,16 +13,13 @@ import java.util.zip.ZipFile
 class GameNotInstalledException :
     IllegalStateException("Minecraft Bedrock isn't installed. Install it from Google Play first.")
 
-/** Lightweight description of the player's installed game. */
 data class GameInfo(val packageName: String, val versionName: String, val versionCode: Long)
 
 /**
- * Wraps the Minecraft the player already has installed: its native libraries
- * are extracted from the installed APK(s) and its assets are mounted.
+ * Loads natives from the installed Minecraft APK.
  *
- * Some integrity libraries (pairipcore, maesdk) abort/SEGV when loaded outside
- * the official package. Those are skipped or replaced with a stub so the game
- * can still launch. Online anti-cheat / Connecting is a separate issue.
+ * Integrity / multiplayer libs that SIGSEGV or abort under a custom package are
+ * skipped (or stubbed) so the game process can start.
  */
 class GamePackageManager private constructor(private val context: Context) {
 
@@ -39,20 +36,13 @@ class GamePackageManager private constructor(private val context: Context) {
         appInfo.splitSourceDirs?.forEach { apks.add(it) }
         nativeLibDir = extractNatives(apks).absolutePath
         assetManager = try {
-            val gameCtx = context.createPackageContext(
-                info.packageName,
-                Context.CONTEXT_IGNORE_SECURITY
-            )
-            Log.i(TAG, "Using createPackageContext assets for ${info.packageName}")
-            gameCtx.assets
+            context.createPackageContext(info.packageName, Context.CONTEXT_IGNORE_SECURITY).assets
         } catch (e: Exception) {
-            Log.w(TAG, "createPackageContext failed, fallback addAssetPath: ${e.message}")
+            Log.w(TAG, "createPackageContext failed: ${e.message}")
             buildAssetManager(apks)
         }
-        Log.i(TAG, "Game ${info.packageName} ${info.versionName}, natives=$nativeLibDir, apks=${apks.size}")
+        Log.i(TAG, "Game ${info.packageName} ${info.versionName}, natives=$nativeLibDir")
     }
-
-    // ---- natives -----------------------------------------------------------
 
     private fun extractNatives(apks: List<String>): File {
         val pkgInfo = context.packageManager.getPackageInfo(info.packageName, 0)
@@ -62,10 +52,7 @@ class GamePackageManager private constructor(private val context: Context) {
         )
         val marker = File(dir, ".complete")
         if (marker.exists() && File(dir, MC_LIB).exists()) {
-            // Still delete crashy libs left from older builds.
-            for (bad in SKIP_LIBS) {
-                File(dir, bad).delete()
-            }
+            for (bad in SKIP_LIBS) File(dir, bad).delete()
             return dir
         }
 
@@ -92,7 +79,7 @@ class GamePackageManager private constructor(private val context: Context) {
         }
 
         check(File(dir, MC_LIB).exists()) {
-            "Couldn't find $MC_LIB for $ABI in the installed game. This launcher only supports 64-bit ARM devices."
+            "Couldn't find $MC_LIB for $ABI in the installed game."
         }
         marker.createNewFile()
         return dir
@@ -108,15 +95,12 @@ class GamePackageManager private constructor(private val context: Context) {
             try {
                 when {
                     name == "libpairipcore.so" -> {
-                        // Stub packaged in this APK (jniLibs). Real one aborts.
                         System.loadLibrary("pairipcore")
-                        Log.d(TAG, "Loaded pairipcore STUB from APK")
+                        Log.d(TAG, "Loaded pairipcore STUB")
                     }
-                    name == "libmaesdk.so" -> {
-                        // Real maesdk SIGSEGVs on load outside official MC.
-                        // Skipping is temporary so launch works; not a permanent design.
-                        Log.w(TAG, "Skipping libmaesdk.so (native crash outside official package)")
-                        CrashLogger.breadcrumb(context, "Skipped libmaesdk.so")
+                    name in SKIP_LIBS -> {
+                        Log.w(TAG, "Skipping $name (crashes outside official MC)")
+                        CrashLogger.breadcrumb(context, "Skipped $name")
                     }
                     else -> {
                         val file = File(nativeLibDir, name)
@@ -140,14 +124,11 @@ class GamePackageManager private constructor(private val context: Context) {
 
     fun getMinecraftPePath(): String = File(nativeLibDir, MC_LIB).absolutePath
 
-    // ---- assets ------------------------------------------------------------
-
     private fun buildAssetManager(apks: List<String>): AssetManager {
         val assets = AssetManager::class.java.getDeclaredConstructor().newInstance()
         val addAssetPath = AssetManager::class.java
             .getDeclaredMethod("addAssetPath", String::class.java)
             .also { it.isAccessible = true }
-
         (apks + context.packageResourcePath).forEach { path ->
             try {
                 addAssetPath.invoke(assets, path)
@@ -165,13 +146,10 @@ class GamePackageManager private constructor(private val context: Context) {
         private const val ABI = "arm64-v8a"
         private const val MC_LIB = "libminecraftpe.so"
 
-        /**
-         * Integrity libs that crash the process when loaded under a custom package.
-         * pairip → use APK stub; maesdk → skip until we have a safe load path.
-         */
         private val SKIP_LIBS = setOf(
             "libpairipcore.so",
-            "libmaesdk.so"
+            "libmaesdk.so",
+            "libPlayFabMultiplayer.so"
         )
 
         private val LOAD_ORDER = listOf(
