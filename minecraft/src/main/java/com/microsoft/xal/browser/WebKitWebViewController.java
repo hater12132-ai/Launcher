@@ -87,6 +87,10 @@ public class WebKitWebViewController extends Activity {
         WebView webView = new WebView(this);
         setContentView(webView);
         webView.getSettings().setJavaScriptEnabled(true);
+        webView.getSettings().setDomStorageEnabled(true);
+        webView.getSettings().setDatabaseEnabled(true);
+        CookieManager.getInstance().setAcceptCookie(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 
         webView.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -108,10 +112,16 @@ public class WebKitWebViewController extends Activity {
 
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                if (!url.startsWith(endUrl)) {
+                // Complete when we hit the XAL end URL OR any ms-xal-* redirect.
+                boolean done = (url != null) && (
+                        url.startsWith(endUrl)
+                        || url.startsWith("ms-xal-")
+                        || (endUrl != null && !endUrl.isEmpty() && url.contains(endUrl))
+                );
+                if (!done) {
                     return false;
                 }
-                mLogger.Important("Found end URL, finishing flow.");
+                mLogger.Important("Found end URL, finishing flow: " + url);
                 Intent intent = new Intent();
                 intent.putExtra(RESPONSE_KEY, url);
                 setResult(Activity.RESULT_OK, intent);
