@@ -23,6 +23,15 @@ import java.security.Security
 
 class MinecraftActivity : MainActivity() {
 
+    /**
+     * Xbox Live / Minecraft services check the running package name.
+     * Without the official id, post-login "Connecting…" never finishes.
+     * Real applicationId stays io.kitsuri.pelauncher (install identity).
+     */
+    override fun getPackageName(): String = SPOOF_PACKAGE
+
+    override fun getOpPackageName(): String = SPOOF_PACKAGE
+
     private lateinit var gameManager: GamePackageManager
     private val clicks = ClickTracker()
     private var hudView: HudOverlayView? = null
@@ -81,7 +90,6 @@ class MinecraftActivity : MainActivity() {
         forceContentFullscreen()
         hideSystemBars()
 
-        // Delay HUD so GameActivity surface fully owns the first frames/input.
         window.decorView.postDelayed({ attachHudViaWindowManager() }, 1500)
 
         CrashLogger.breadcrumb(this, "onCreate finished")
@@ -128,12 +136,6 @@ class MinecraftActivity : MainActivity() {
         )
     }
 
-    /**
-     * HUD must NOT sit in the activity content hierarchy — even a transparent
-     * View that returns false from onTouchEvent can still break GameActivity
-     * input routing on some OEMs (MIUI/Android 16). Use a separate WM layer
-     * that is explicitly non-touchable.
-     */
     private fun attachHudViaWindowManager() {
         if (hudView != null) return
         val config = HudConfig(this)
@@ -201,5 +203,6 @@ class MinecraftActivity : MainActivity() {
 
     companion object {
         private const val TAG = "MinecraftActivity"
+        const val SPOOF_PACKAGE = "com.mojang.minecraftpe"
     }
 }

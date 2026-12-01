@@ -8,6 +8,14 @@ import com.google.android.material.color.DynamicColors
 
 class LauncherApplication : Application() {
 
+    /**
+     * Report official Minecraft package to Xbox / XAL / MC services so
+     * post-login "Connecting…" can finish. Real applicationId is unchanged.
+     */
+    override fun getPackageName(): String = SPOOF_PACKAGE
+
+    override fun getOpPackageName(): String = SPOOF_PACKAGE
+
     override fun onCreate() {
         super.onCreate()
         CrashLogger.install(this)
@@ -18,6 +26,8 @@ class LauncherApplication : Application() {
     }
 
     companion object {
+        const val SPOOF_PACKAGE = "com.mojang.minecraftpe"
+
         @JvmStatic
         lateinit var context: Context
             private set
