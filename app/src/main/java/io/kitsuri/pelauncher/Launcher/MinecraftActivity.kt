@@ -38,14 +38,6 @@ class MinecraftActivity : MainActivity() {
      * Trade-off: online features (Realms, Marketplace, multiplayer matchmaking)
      * stay limited. Local / LAN play is the reliable path.
      */
-    override fun isEduMode(): Boolean = true
-
-    /** Extra safety: never run native Xbox Live init under this package. */
-    override fun initializeXboxLive(xalInitArgs: Long, xblInitArgs: Long): Long {
-        CrashLogger.breadcrumb(this, "initializeXboxLive skipped (soft offline)")
-        Log.i(TAG, "initializeXboxLive skipped (soft offline / custom package)")
-        return 0L
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowCompat.setDecorFitsSystemWindows(window, false)

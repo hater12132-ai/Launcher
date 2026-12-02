@@ -37,6 +37,11 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Shin" >
         <activity
+            android:name=".auth.SignInActivity"
+            android:exported="false"
+            android:label="Microsoft sign-in" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="sensorLandscape">

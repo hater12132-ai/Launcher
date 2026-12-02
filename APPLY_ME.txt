@@ -1,0 +1,10 @@
+NO manual edits.
+
+cd $HOME/Launcher
+unzip -o /storage/emulated/0/Download/Launcher-game-assets-fix.zip
+
+git add app/src/main/java/io/kitsuri/pelauncher/Launcher/GamePackageManager.kt
+git commit -m "Use createPackageContext for game assets (fix images/dressing room)"
+git push origin master
+
+Rebuild, install, test Dressing Room and textures.

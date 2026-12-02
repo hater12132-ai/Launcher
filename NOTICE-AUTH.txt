@@ -1,0 +1,18 @@
+Apache-2.0 attribution
+======================
+Microsoft account / XAL export code adapted from:
+  LeviLauncher-Android (https://github.com/LiteLDev/LeviLauncher-Android)
+  License: Apache License 2.0
+
+Token acquisition uses:
+  MinecraftAuth (https://github.com/RaphiMC/MinecraftAuth) via JitPack
+
+What this does
+--------------
+1. Sign in with Microsoft on the launcher screen (device code).
+2. Before Launch, tokens are written under files/xal/ for the game to read.
+3. Soft offline (isEduMode) was removed.
+
+Apply
+-----
+unzip over your Launcher repo root, commit, push, rebuild CI.

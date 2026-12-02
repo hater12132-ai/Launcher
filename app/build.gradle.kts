@@ -62,6 +62,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -86,4 +87,7 @@ dependencies {
     implementation(libs.androidx.games.activity.v122)
     implementation(libs.androidx.appcompat)
     implementation(libs.material)
+    implementation("com.github.RaphiMC:MinecraftAuth:main-SNAPSHOT")
+    implementation("com.google.code.gson:gson:2.11.0")
 }
+

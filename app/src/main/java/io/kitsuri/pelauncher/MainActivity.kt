@@ -49,6 +49,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import io.kitsuri.pelauncher.Launcher.CrashLogger
+import io.kitsuri.pelauncher.auth.MsftAccountStore
+import io.kitsuri.pelauncher.auth.MsftAuthManager
+import io.kitsuri.pelauncher.auth.SignInActivity
 import io.kitsuri.pelauncher.Launcher.GamePackageManager
 import io.kitsuri.pelauncher.Launcher.MinecraftActivity
 import io.kitsuri.pelauncher.hud.HudConfig
@@ -90,9 +93,16 @@ class MainActivity : ComponentActivity() {
         }
         onBusy(true)
         // First launch after a game update extracts natives: keep that off the UI thread.
+        // Also refresh/export XAL tokens (Levi-style) so in-game Connecting can complete.
         thread(name = "game-prepare") {
             try {
                 GamePackageManager.getInstance(applicationContext)
+                try {
+                    MsftAuthManager.prepareAccountForLaunch(applicationContext)
+                } catch (authErr: Throwable) {
+                    // Launch still allowed offline; online may hang without tokens.
+                    android.util.Log.w("MainActivity", "XAL prepare failed: ${authErr.message}")
+                }
                 runOnUiThread {
                     onBusy(false)
                     startActivity(Intent(this, MinecraftActivity::class.java))
@@ -208,10 +218,34 @@ class MainActivity : ComponentActivity() {
     private fun PlayTab() {
         var busy by remember { mutableStateOf(false) }
         val game = remember { GamePackageManager.detect(this) }
+        var accountTick by remember { mutableStateOf(0) }
+        val activeAccount = remember(accountTick) { MsftAccountStore.getActive(this) }
 
         Text("Shin", style = MaterialTheme.typography.displaySmall)
         Text("Bedrock launcher", style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(20.dp))
+
+        GlassPanel(shape = MaterialTheme.shapes.medium, tint = GlassColors.SurfaceRaised) {
+            Text("Microsoft account", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(6.dp))
+            Text(
+                activeAccount?.xboxGamertag?.takeIf { it.isNotBlank() }
+                    ?: activeAccount?.msUserId
+                    ?: "Not signed in (needed for online / Connecting)",
+                style = MaterialTheme.typography.bodySmall,
+                color = TextMuted
+            )
+            Spacer(Modifier.height(10.dp))
+            GlassSecondaryButton(
+                if (activeAccount != null) "Switch / re-sign in" else "Sign in with Microsoft",
+                onClick = {
+                    startActivity(Intent(this@MainActivity, SignInActivity::class.java))
+                    // refresh label when user returns is best-effort
+                    accountTick++
+                }
+            )
+        }
+        Spacer(Modifier.height(12.dp))
 
         GlassPanel(shape = MaterialTheme.shapes.extraLarge, tint = GlassColors.SurfaceRaised) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -237,14 +271,14 @@ class MainActivity : ComponentActivity() {
             LiquidButton(
                 onClick = { launchGame { busy = it } },
                 backdrop = LocalBackdrop.current,
-                tint = if (!busy) GlassColors.Ember else GlassColors.TextMuted.copy(alpha = 0.3f),
-                enabled = !busy,
+                tint = if (game != null && !busy) GlassColors.Ember else GlassColors.TextMuted.copy(alpha = 0.3f),
+                enabled = game != null && !busy,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     if (busy) "Preparing…" else "Launch",
                     style = MaterialTheme.typography.titleMedium,
-                    color = if (!busy) Color.Black else GlassColors.TextMuted
+                    color = if (game != null && !busy) Color.Black else GlassColors.TextMuted
                 )
             }
         }
