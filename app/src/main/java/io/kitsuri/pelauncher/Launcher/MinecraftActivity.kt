@@ -90,7 +90,10 @@ class MinecraftActivity : MainActivity() {
             finish()
             return
         }
-        CrashLogger.breadcrumb(this, "Init OK; calling super.onCreate (game starts)")
+        val xalRoot = java.io.File(filesDir, "xal")
+            val xalCount = if (xalRoot.isDirectory) xalRoot.walkTopDown().count { it.isFile && it.extension == "json" } else 0
+            CrashLogger.breadcrumb(this, "XAL files ready: $xalCount under ${xalRoot.absolutePath}")
+            CrashLogger.breadcrumb(this, "Init OK; calling super.onCreate (game starts)")
         super.onCreate(savedInstanceState)
         CrashLogger.breadcrumb(this, "super.onCreate returned; attaching HUD")
 

@@ -97,14 +97,41 @@ class MainActivity : ComponentActivity() {
         thread(name = "game-prepare") {
             try {
                 GamePackageManager.getInstance(applicationContext)
+
+                var authMsg = "No Microsoft account"
                 try {
-                    MsftAuthManager.prepareAccountForLaunch(applicationContext)
+                    val active = MsftAccountStore.getActive(applicationContext)
+                    if (active == null) {
+                        authMsg = "Not signed in — online will show Sign In / Connecting"
+                    } else {
+                        try {
+                            val state = MsftAuthManager.prepareAccountForLaunch(applicationContext)
+                            authMsg = "XAL prepare: $state (${active.xboxGamertag ?: active.msUserId})"
+                        } catch (prepErr: Throwable) {
+                            android.util.Log.w("MainActivity", "XAL prepare failed, forcing cache export", prepErr)
+                            // Still try to write whatever tokens we already have
+                            try {
+                                io.kitsuri.pelauncher.auth.storage.XalExporter.exportActiveAccount(applicationContext)
+                                authMsg = "XAL cache export (refresh failed: ${prepErr.message})"
+                            } catch (expErr: Throwable) {
+                                authMsg = "XAL export FAILED: ${expErr.message}"
+                                android.util.Log.e("MainActivity", "XAL export failed", expErr)
+                            }
+                        }
+                        // Verify files exist for native XAL
+                        val xalRoot = java.io.File(applicationContext.filesDir, "xal")
+                        val n = xalRoot.walkTopDown().count { it.isFile && it.name.endsWith(".json") }
+                        authMsg += " | xal json files=$n"
+                        android.util.Log.i("MainActivity", authMsg)
+                    }
                 } catch (authErr: Throwable) {
-                    // Launch still allowed offline; online may hang without tokens.
-                    android.util.Log.w("MainActivity", "XAL prepare failed: ${authErr.message}")
+                    authMsg = "Auth error: ${authErr.message}"
+                    android.util.Log.e("MainActivity", authMsg, authErr)
                 }
+
                 runOnUiThread {
                     onBusy(false)
+                    Toast.makeText(this, authMsg, Toast.LENGTH_LONG).show()
                     startActivity(Intent(this, MinecraftActivity::class.java))
                 }
             } catch (e: Throwable) {

@@ -110,8 +110,19 @@ private fun SignInScreen(onDone: () -> Unit) {
                         status = "Saving account…"
                         withContext(Dispatchers.IO) {
                             MsftAuthManager.saveAccountAndActivate(context, auth)
+                            // Force native XAL JSON files for the game process
+                            try {
+                                io.kitsuri.pelauncher.auth.storage.XalExporter.exportActiveAccountOrThrow(context)
+                            } catch (e: Exception) {
+                                android.util.Log.e("SignIn", "XAL export after sign-in failed", e)
+                                throw e
+                            }
+                            val xalRoot = java.io.File(context.filesDir, "xal")
+                            val n = xalRoot.walkTopDown().count { it.isFile && it.extension == "json" }
+                            android.util.Log.i("SignIn", "XAL export ok, json files=$n")
+                            if (n < 2) throw IllegalStateException("XAL files missing after export (count=$n)")
                         }
-                        status = "Signed in. You can launch Minecraft."
+                        status = "Signed in + XAL tokens written. Launch Minecraft."
                         Toast.makeText(context, "Signed in", Toast.LENGTH_SHORT).show()
                         onDone()
                     } catch (e: Exception) {
