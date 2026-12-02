@@ -27,6 +27,26 @@ class MinecraftActivity : MainActivity() {
     private val clicks = ClickTracker()
     private var hudView: HudOverlayView? = null
 
+    /**
+     * Soft offline mode for a custom-package launcher.
+     *
+     * Official Xbox Live never fully accepts io.kitsuri.pelauncher, so after
+     * Microsoft login the UI stays on "Connecting…". Reporting Edu mode makes
+     * the game skip Xbox Live init (see MainActivity.initializeXboxLive) so
+     * Play / Settings can open local worlds without that hang.
+     *
+     * Trade-off: online features (Realms, Marketplace, multiplayer matchmaking)
+     * stay limited. Local / LAN play is the reliable path.
+     */
+    override fun isEduMode(): Boolean = true
+
+    /** Extra safety: never run native Xbox Live init under this package. */
+    override fun initializeXboxLive(xalInitArgs: Long, xblInitArgs: Long): Long {
+        CrashLogger.breadcrumb(this, "initializeXboxLive skipped (soft offline)")
+        Log.i(TAG, "initializeXboxLive skipped (soft offline / custom package)")
+        return 0L
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
